@@ -1,81 +1,80 @@
 # RefURL - URL Shortener Service
 
-A multi-backend URL shortener service with support for multiple frameworks. This project demonstrates how to build the same service using different backend technologies. Target is to become baseline to start project with specific language and a comparison each technology.
+A URL shortener built with multiple backends that share the same API contract and database. It serves as a starting point for a project in a given language and as a comparison between technologies.
 
 ## Features
 
 - URL shortening with custom short codes
-- User authentication and authorization
-- URL analytics (clicks, timestamps)
-- Multiple backend implementations
-- Shared database schema and migrations
-- Common security practices
+- User authentication
+- Click analytics
+- Shared database schema and migrations (Atlas)
+- React web app that works with any backend
 
-## Conventions
-- Prefer to use kebab-case on every file name and folder (but depends on best pratice each language)
-- @/ maps to src/ (tsconfig.app.json and vite.config.ts) [FE]
-- New code starts in features/. Move it to components/ or lib/ only when a second feature needs it. (Feature-based) [FE]
-- Files are kebab-case (use-login.ts, auth-layout.tsx); components are PascalCase. [FE]
-- Each backend must compatible with same API Contract (easy swapable).
-- Must follow best pratices, secure, professional and entriprise level code.
+## Backends
 
-## Backend Implementations
-
-- [x] Node JS - Express (TypeScript) ([setup instructions](./apps/api/express-typescript-api/README.md))
-- [x] Go
-- [ ] Rust: axum
-- [ ] Java: Spring Boot (Incompleted)
+- [x] Node.js: Express (TypeScript) - [setup](./apps/api/express-typescript-api/README.md)
+- [x] Go - [setup](./apps/api/go-api/README.md)
+- [ ] Java: Spring Boot (in progress) - [setup](./apps/api/java-spring-boot-api/README.md)
+- [ ] Rust: Axum
 - [ ] .NET: Minimal API
 - [ ] PHP: Laravel
 - [ ] Python: Flask
 
-> **Each backend has its own README with setup and development instructions. Please refer to the appropriate README for details.**
+## Frontend
 
-# API Documentation
-- Postman: https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
+- React (Vite) - [setup](./apps/web/react-web/README.md)
+
+Set `VITE_API_URL` in `apps/web/react-web/.env` to the backend you want to use.
 
 ## Quick Start
 
-1. Clone the repository:
+Requirements: PostgreSQL, Atlas CLI, and the toolchain for the backend you pick.
+
 ```bash
 git clone https://github.com/refsigregory/refurl.git
 cd refurl
+cp env.example .env
 ```
 
-2. Choose a backend implementation and follow its setup instructions:
-   - [Express TypeScript Backend](./apps/api/express-typescript-api/README.md)
-   - More backends coming soon...
+Then follow the setup guide of the backend and frontend you want to run.
 
-## Documentation
+## API
 
-For detailed documentation, please refer to the [Documentation Index](./docs/README.md) which includes:
+- Postman collection: https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
 
-- [Getting Started Guide](./docs/getting-started.md)
-- [Database Guide](./docs/database.md)
-- [API Reference](./docs/api-reference.md)
-- [Security Guide](./docs/security.md)
-- [Deployment Guide](./docs/deployment.md)
+## Conventions
+
+- Every backend follows the same API contract, so backends can be swapped.
+- File and folder names use kebab-case, unless the language has a different standard.
+- [FE] Components use PascalCase names inside kebab-case files (`use-login.ts`, `auth-layout.tsx`).
+- [FE] `@/` maps to `src/`.
+- [FE] New code goes in `features/`. Move it to `components/` or `lib/` only when another feature needs it.
 
 ## Project Structure
 
 ```
 .
-├── apps/                       # Backend implementations
-│   └── api/                    # Express TypeScript API
-├── database/                   # Database schema and migrations
-│   ├── migrations/             # Atlas migrations
-│   ├── schema/                 # HCL schema definitions
-│   └── seeds/                  # Database seed data
-├── shared/                     # Shared utilities and types
-│   └── scripts/                # Database and utility scripts
-├── deployment/                 # Deployment configurations
-└── docs/                       # Project documentation
+├── apps/
+│   ├── api/
+│   │   ├── express-typescript-api/
+│   │   ├── go-api/
+│   │   └── java-spring-boot-api/
+│   └── web/
+│       └── react-web/
+├── database/
+│   ├── configs/       # Atlas configs (postgres, mysql, sqlite)
+│   ├── migrations/
+│   ├── schema/        # HCL schema
+│   └── seeds/
+├── shared/
+│   └── scripts/
+└── docs/
 ```
 
-## Contributing
+## Docs
 
-Please read our [Contributing Guide](./docs/contributing.md) before submitting pull requests.
+- [Database Guide](./docs/database.md)
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT - see [LICENSE](LICENSE).

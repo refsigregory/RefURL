@@ -545,7 +545,7 @@ General approaches include:
 The application enforces the following password requirements:
 - Minimum length: 6 characters
 - Must contain at least one lowercase letter
-- Must contain at least one uppercase letter
+- Must contain at least one uppercaupdatese letter
 - Must contain at least one number
 - Can include special characters: @$!%*?&
 
