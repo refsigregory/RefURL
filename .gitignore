@@ -7,3 +7,4 @@
 .github/copilot-instructions.md
 CLAUDE.md
 AGENTS.md
+tests/benchmark/results/
