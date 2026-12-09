@@ -20,6 +20,20 @@ const envSchema = z.object({
   JWT_SECRET: z.string().default('your-secret-key'),
   JWT_EXPIRES_IN: z.string().default('24h'),
   
+  // Rate limiting, per client IP
+  RATE_LIMIT_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_PER_MINUTE: z.string().default('120').transform(Number).pipe(z.number().int().positive()),
+  RATE_LIMIT_AUTH_PER_MINUTE: z.string().default('10').transform(Number).pipe(z.number().int().positive()),
+  // Read the client IP from X-Forwarded-For. Only behind a proxy that
+  // overwrites that header: otherwise any client picks its own address.
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+
   // Email
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().transform(Number).optional(),

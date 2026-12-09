@@ -74,7 +74,10 @@ configure_stack() {
         express)
             STACK_DIR="${ROOT}/apps/api/express-typescript-api"
             build_stack() { npm ci --no-audit --no-fund; }
-            start_stack() { NODE_ENV=test exec npx ts-node --transpile-only src/server.ts; }
+            start_stack() {
+                NODE_ENV=test RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
+                    exec npx ts-node --transpile-only src/server.ts
+            }
             ;;
         go)
             STACK_DIR="${ROOT}/apps/api/go-api"

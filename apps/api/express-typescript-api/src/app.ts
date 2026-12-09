@@ -22,8 +22,10 @@ import routes from './routes';
 // Create Express application
 const app: Application = express();
 
-// Trust proxy
-app.set('trust proxy', 1);
+// Read the client IP from X-Forwarded-For only when a proxy in front
+// overwrites it; otherwise a client could claim any address and dodge the
+// rate limit.
+app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
 
 // Security middleware
 app.use(helmet({

@@ -91,6 +91,15 @@ express-typescript-api/
 - `GET /api/urls/go/:shortCode` - Redirect to original URL
 - `DELETE /api/urls/:id` - Delete URL
 
+### Rate limiting
+
+Each client IP gets `RATE_LIMIT_PER_MINUTE` requests a minute (default 120),
+and `/auth/*` also gets `RATE_LIMIT_AUTH_PER_MINUTE` (default 10). Over the
+budget the API answers `429` with `RateLimit` and `Retry-After` headers.
+`RATE_LIMIT_ENABLED=false` turns it off. `TRUST_PROXY=true` reads the client
+IP from `X-Forwarded-For`; set it only behind a proxy that overwrites that
+header. The counters live in memory, per process.
+
 ### Passwords
 
 New passwords are stored as bcrypt, like the Go and Java backends. Login

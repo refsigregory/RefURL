@@ -3,8 +3,11 @@ import { body } from 'express-validator';
 import { validate } from '../../middleware/validation';
 import { asyncHandler } from '../../middleware/errorHandler';
 import * as authController from '../../controllers/auth.controller';
+import { authLimiter } from '../../middleware/security';
 
 const router = Router();
+
+router.use(authLimiter);
 
 router.post(
   '/register',

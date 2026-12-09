@@ -2,22 +2,34 @@ import rateLimit from 'express-rate-limit';
 import hpp from 'hpp';
 import compression from 'compression';
 import { Request, Response } from 'express';
+import { env } from '../config/env';
 
-// Rate limiting
-export const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: {
-    success: false,
+// Rate limiting, per client IP. The counters live in memory, so each process
+// counts on its own; run a shared limiter in front when you scale out.
+const tooManyRequests = {
+  success: false,
+  message: 'Too many requests, please try again later',
+  error: {
     message: 'Too many requests, please try again later',
-    error: {
-      message: 'Too many requests, please try again later',
-      code: 'too_many_requests',
-    },
+    code: 'too_many_requests',
   },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
+};
+
+export const createRateLimiter = (limit: number) =>
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    message: tooManyRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => !env.RATE_LIMIT_ENABLED,
+  });
+
+/** Every request. */
+export const limiter = createRateLimiter(env.RATE_LIMIT_PER_MINUTE);
+
+/** /auth/*, on top of the general budget, to slow password guessing. */
+export const authLimiter = createRateLimiter(env.RATE_LIMIT_AUTH_PER_MINUTE);
 
 // Compression middleware
 export const compressionMiddleware = compression({
