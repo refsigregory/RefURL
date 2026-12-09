@@ -5,7 +5,6 @@ import (
 
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/api"
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/services"
-	"github.com/refsigregory/refurl/apps/api/go-api/pkg/logger"
 )
 
 type HealthHandler struct {
@@ -13,39 +12,24 @@ type HealthHandler struct {
 }
 
 func NewHealthHandler(healthService *services.HealthService) *HealthHandler {
-	return &HealthHandler{
-		healthService: healthService,
-	}
+	return &HealthHandler{healthService: healthService}
 }
 
-// GetStatus handles the basic health check endpoint
+// GetStatus handles GET /health. An unhealthy dependency answers 503, which
+// is what makes the endpoint usable as a readiness probe.
 func (h *HealthHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
-	logger.Info("Health check requested - method: %s, path: %s, remote_addr: %s",
-		r.Method, r.URL.Path, r.RemoteAddr)
-
-	status, err := h.healthService.GetStatus(r.Context())
-	if err != nil {
-		logger.Error("Failed to get health status: %v", err)
-		api.InternalError(w, "Failed to get health status")
-		return
-	}
-
-	logger.Info("Health status: %+v", status)
-	api.Success(w, status)
+	writeHealth(w, h.healthService.GetStatus(r.Context()))
 }
 
-// GetDetailedStatus handles the detailed health check endpoint
+// GetDetailedStatus handles GET /health/detailed.
 func (h *HealthHandler) GetDetailedStatus(w http.ResponseWriter, r *http.Request) {
-	logger.Info("Detailed health check requested - method: %s, path: %s, remote_addr: %s",
-		r.Method, r.URL.Path, r.RemoteAddr)
+	writeHealth(w, h.healthService.GetDetailedStatus(r.Context()))
+}
 
-	status, err := h.healthService.GetDetailedStatus(r.Context())
-	if err != nil {
-		logger.Error("Failed to get detailed health status: %v", err)
-		api.InternalError(w, "Failed to get detailed health status")
-		return
+func writeHealth(w http.ResponseWriter, status *services.HealthStatus) {
+	code := http.StatusOK
+	if !status.Healthy() {
+		code = http.StatusServiceUnavailable
 	}
-
-	logger.Info("Detailed health status: %+v", status)
-	api.Success(w, status)
+	api.JSON(w, code, status)
 }

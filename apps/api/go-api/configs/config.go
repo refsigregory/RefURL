@@ -1,11 +1,16 @@
 package configs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
+
+// devJWTSecret is the development fallback. A production process refuses it.
+const devJWTSecret = "your-secret-key"
 
 type Config struct {
 	// Server
@@ -28,6 +33,9 @@ type Config struct {
 	JWTSecret    string
 	JWTExpiresIn time.Duration
 
+	// CORS: comma-separated origins; empty allows any origin outside production.
+	AllowedOrigins []string
+
 	// Email
 	SMTPHost string
 	SMTPPort int
@@ -41,8 +49,8 @@ type Config struct {
 func LoadConfig() (*Config, error) {
 	config := &Config{
 		// Server
-		NodeEnv:   getEnv("NODE_ENV", "development"),
-		Port:      getEnv("PORT", "8080"),
+		NodeEnv:   getEnv("NODE_ENV", getEnv("APP_ENV", "development")),
+		Port:      getEnv("PORT", getEnv("APP_PORT", "8080")),
 		LogLevel:  getEnv("LOG_LEVEL", "info"),
 		APIPrefix: getEnv("API_PREFIX", "/api"),
 
@@ -57,8 +65,10 @@ func LoadConfig() (*Config, error) {
 		DBSSLMode:   getEnv("DB_SSL_MODE", "disable"),
 
 		// JWT
-		JWTSecret:    getEnv("JWT_SECRET", "your-secret-key"),
+		JWTSecret:    getEnv("JWT_SECRET", devJWTSecret),
 		JWTExpiresIn: getEnvAsDuration("JWT_EXPIRES_IN", 24*time.Hour),
+
+		AllowedOrigins: splitList(getEnv("CORS_ALLOWED_ORIGINS", "")),
 
 		// Email
 		SMTPHost: getEnv("SMTP_HOST", ""),
@@ -70,7 +80,34 @@ func LoadConfig() (*Config, error) {
 		InitialUserPassword: getEnv("INITIAL_USER_PASSWORD", "admin123"),
 	}
 
+	if err := config.validate(); err != nil {
+		return nil, err
+	}
 	return config, nil
+}
+
+// validate refuses to start a production process on development defaults.
+func (c *Config) validate() error {
+	if c.NodeEnv != "production" {
+		return nil
+	}
+	if c.JWTSecret == devJWTSecret || len(c.JWTSecret) < 32 {
+		return errors.New("JWT_SECRET must be set to at least 32 characters in production")
+	}
+	if len(c.AllowedOrigins) == 0 {
+		return errors.New("CORS_ALLOWED_ORIGINS must be set in production")
+	}
+	return nil
+}
+
+func splitList(value string) []string {
+	var items []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 func getEnv(key, defaultValue string) string {

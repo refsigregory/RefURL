@@ -1,63 +1,100 @@
+// Package api writes responses in the envelope every RefURL backend shares
+// (see shared/contract/openapi.yaml).
 package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
-// Response represents a standard API response
-type Response struct {
-	Status  string      `json:"status,omitempty"`
-	Data    interface{} `json:"data,omitempty"`
-	Error   string      `json:"error,omitempty"`
+// Envelope is the success body: {"success": true, "message": ..., "data": ...}.
+type Envelope struct {
+	Success bool        `json:"success"`
 	Message string      `json:"message,omitempty"`
+	Data    interface{} `json:"data,omitempty"`
 }
 
-// JSON sends a JSON response
-func JSON(w http.ResponseWriter, status int, data interface{}) {
-	w.Header().Set("Content-Type", "application/json")
+// FieldError names one invalid input field.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// ErrorDetail is the machine-readable half of an error body.
+type ErrorDetail struct {
+	Message string       `json:"message"`
+	Code    string       `json:"code"`
+	Details []FieldError `json:"details,omitempty"`
+}
+
+// ErrorBody is the error envelope: {"success": false, "message": ..., "error": {...}}.
+type ErrorBody struct {
+	Success bool        `json:"success"`
+	Message string      `json:"message"`
+	Error   ErrorDetail `json:"error"`
+}
+
+// JSON writes v as the response body with the given status.
+func JSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write response: %v", err)
+	}
 }
 
-// Success sends a success response
-func Success(w http.ResponseWriter, data interface{}) {
-	JSON(w, http.StatusOK, Response{
-		Status: "success",
-		Data:   data,
-	})
+// OK writes 200 with data.
+func OK(w http.ResponseWriter, data interface{}) {
+	JSON(w, http.StatusOK, Envelope{Success: true, Data: data})
 }
 
-// Error sends an error response
+// OKMessage writes 200 with data and a message.
+func OKMessage(w http.ResponseWriter, message string, data interface{}) {
+	JSON(w, http.StatusOK, Envelope{Success: true, Message: message, Data: data})
+}
+
+// Created writes 201 with data and a message.
+func Created(w http.ResponseWriter, message string, data interface{}) {
+	JSON(w, http.StatusCreated, Envelope{Success: true, Message: message, Data: data})
+}
+
+// Error writes an error envelope. The code is derived from the status, so
+// clients can branch on it instead of on the message.
 func Error(w http.ResponseWriter, status int, message string) {
-	JSON(w, status, Response{
-		Status:  "error",
-		Error:   message,
+	ErrorWithDetails(w, status, message, nil)
+}
+
+// ErrorWithDetails writes an error envelope that lists the invalid fields.
+func ErrorWithDetails(w http.ResponseWriter, status int, message string, details []FieldError) {
+	JSON(w, status, ErrorBody{
+		Success: false,
 		Message: message,
+		Error:   ErrorDetail{Message: message, Code: codeFor(status), Details: details},
 	})
 }
 
-// BadRequest sends a 400 Bad Request response
-func BadRequest(w http.ResponseWriter, message string) {
-	Error(w, http.StatusBadRequest, message)
-}
-
-// Unauthorized sends a 401 Unauthorized response
-func Unauthorized(w http.ResponseWriter, message string) {
-	Error(w, http.StatusUnauthorized, message)
-}
-
-// Forbidden sends a 403 Forbidden response
-func Forbidden(w http.ResponseWriter, message string) {
-	Error(w, http.StatusForbidden, message)
-}
-
-// NotFound sends a 404 Not Found response
-func NotFound(w http.ResponseWriter, message string) {
-	Error(w, http.StatusNotFound, message)
-}
-
-// InternalError sends a 500 Internal Server Error response
-func InternalError(w http.ResponseWriter, message string) {
-	Error(w, http.StatusInternalServerError, message)
+func codeFor(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "bad_request"
+	case http.StatusUnprocessableEntity:
+		return "validation_error"
+	case http.StatusUnauthorized:
+		return "unauthorized"
+	case http.StatusForbidden:
+		return "forbidden"
+	case http.StatusNotFound:
+		return "not_found"
+	case http.StatusMethodNotAllowed:
+		return "method_not_allowed"
+	case http.StatusConflict:
+		return "conflict"
+	case http.StatusRequestEntityTooLarge:
+		return "payload_too_large"
+	case http.StatusServiceUnavailable:
+		return "service_unavailable"
+	default:
+		return "internal_error"
+	}
 }
