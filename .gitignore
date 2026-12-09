@@ -1,10 +1,3 @@
 .env
 
-# Editor and assistant rule files stay local
-.cursorrules
-.cursor/
-.windsurfrules
-.github/copilot-instructions.md
-CLAUDE.md
-AGENTS.md
 tests/benchmark/results/

@@ -125,8 +125,8 @@ How to read it:
   service that stays up.
 - **Go** has the smallest footprint of all (24 MiB under load) and starts in
   0.1 s. Its database paths go through GORM and a request log line, which
-  cost it throughput here; plain `database/sql` or `pgx` would close much of
-  the gap to Rust.
+  cost it throughput here; plain `database/sql` or `pgx` would likely close
+  much of the gap to Rust.
 - **Express** runs on one event loop on one core. It scales out with more
   processes (Node's cluster module, PM2 or more containers), which this
   benchmark does not do.
