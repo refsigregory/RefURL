@@ -6,7 +6,6 @@ the stack behind the port.
 
 - The contract: [`shared/contract/openapi.yaml`](../../shared/contract/openapi.yaml)
 - The runner: [`shared/scripts/conformance.sh`](../../shared/scripts/conformance.sh)
-- CI: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 
 ## What it checks
 
@@ -26,7 +25,7 @@ declared for that status. On top of that, each test pins down behaviour:
 
 ## Running it
 
-Against every backend, the way CI does (needs a reachable Postgres, `psql`,
+Against every backend (needs a reachable Postgres, `psql`,
 Node 22+ and each stack's toolchain):
 
 ```bash
@@ -57,11 +56,9 @@ REFURL_API_URL=http://localhost:8080/api npm test
 
 ## Adding a backend
 
-1. Add a `case` branch to `configure_stack` in `shared/scripts/conformance.sh`
-   with its build and start commands. It receives `PORT`, `API_PREFIX`,
-   `JWT_SECRET` and the `DB_*` variables.
-2. Add the stack to both matrices in `.github/workflows/ci.yml`, with
-   `required: false` until it passes, then `true`.
+Add a `case` branch to `configure_stack` in `shared/scripts/conformance.sh`
+with its build and start commands, and add the stack to `ALL_STACKS`. It
+receives `PORT`, `API_PREFIX`, `JWT_SECRET` and the `DB_*` variables.
 
 ## Changing the API
 

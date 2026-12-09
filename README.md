@@ -53,8 +53,7 @@ needed:
 bash shared/scripts/conformance.sh all     # or: express go rust java
 ```
 
-CI runs both for every stack on each pull request. See
-[tests/conformance](./tests/conformance/README.md).
+See [tests/conformance](./tests/conformance/README.md).
 
 ## Conventions
 

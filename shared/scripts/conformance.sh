@@ -11,7 +11,6 @@
 #
 # Needs a reachable PostgreSQL (DB_HOST, DB_PORT, DB_USER, DB_PASSWORD; the
 # root .env is read when present), psql, Node 22+ and the stack's toolchain.
-# CI runs this same script, so a green run here means a green run there.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
