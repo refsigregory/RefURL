@@ -1,6 +1,6 @@
 # RefURL - URL Shortener Service
 
-A URL shortener built with multiple backends that share the same API contract and database. It serves as a starting point for a project in a given language and as a comparison between technologies.
+A URL shortener built with multiple backends that share the same API contract and database. It serves as a starting point for a project in a given language and as a comparison between technologies ([backend comparison](./docs/comparison.md)).
 
 ## Features
 
@@ -96,6 +96,7 @@ changes. See [tests/conformance](./tests/conformance/README.md).
 
 ## Docs
 
+- [Backend Comparison](./docs/comparison.md)
 - [Database Guide](./docs/database.md)
 
 ## License
