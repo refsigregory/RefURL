@@ -76,6 +76,7 @@ jobs:
         run: |
           composer install --no-interaction --no-progress --prefer-dist
           vendor/bin/pint --test
+          vendor/bin/phpstan analyse --no-progress --memory-limit=1G
           vendor/bin/phpunit
 
       - name: API contract

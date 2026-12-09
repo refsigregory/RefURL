@@ -59,8 +59,9 @@ Register through `POST /api/auth/register` instead.
 | `make run` | Development server |
 | `make test` | Unit and feature tests (PHPUnit, in-memory SQLite) |
 | `make lint` / `make fmt` | Laravel Pint, check or fix |
+| `make analyse` | PHPStan with Larastan at level 8 |
 | `make audit` | `composer audit` against the locked dependencies |
-| `make check` | Lint and tests: what CI runs |
+| `make check` | Lint, static analysis and tests: what CI runs |
 
 ## API
 

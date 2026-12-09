@@ -22,12 +22,12 @@ class UrlController
     {
         $owner = Auth::guard('api')->id();
 
-        return $this->created($this->urls->create($owner === null ? null : (int) $owner, $request->validated()));
+        return $this->created($this->urls->create($owner === null ? null : (int) $owner, $request->link()));
     }
 
     public function store(StoreUrlRequest $request): JsonResponse
     {
-        return $this->created($this->urls->create($this->caller($request), $request->validated()));
+        return $this->created($this->urls->create($this->caller($request), $request->link()));
     }
 
     public function index(Request $request): JsonResponse

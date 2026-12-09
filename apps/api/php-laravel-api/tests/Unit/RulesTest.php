@@ -14,6 +14,7 @@ class RulesTest extends TestCase
         $this->assertNull(Rules::email($value));
     }
 
+    /** @return iterable<array{string}> */
     public static function ordinaryEmails(): iterable
     {
         yield ['refsi@refsi.si'];
@@ -27,6 +28,7 @@ class RulesTest extends TestCase
         $this->assertNotNull(Rules::email($value));
     }
 
+    /** @return iterable<array{string}> */
     public static function malformedEmails(): iterable
     {
         foreach (['', 'no-at-sign', '@example.com', 'user@', 'user@localhost', 'two@at@example.com', 'user name@example.com'] as $value) {
@@ -40,6 +42,7 @@ class RulesTest extends TestCase
         $this->assertNotNull(Rules::redirectUrl($value, 2048));
     }
 
+    /** @return iterable<array{string}> */
     public static function unsafeUrls(): iterable
     {
         foreach ([
@@ -64,6 +67,7 @@ class RulesTest extends TestCase
         $this->assertNull(Rules::redirectUrl($value, 2048));
     }
 
+    /** @return iterable<array{string}> */
     public static function safeUrls(): iterable
     {
         foreach (['https://ref.si', 'http://example.com/a?b=c#d', 'HTTPS://EXAMPLE.COM', 'https://[::1]:8443/'] as $value) {

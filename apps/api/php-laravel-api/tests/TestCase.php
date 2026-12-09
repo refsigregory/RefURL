@@ -4,6 +4,8 @@ namespace Tests;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 
@@ -49,6 +51,12 @@ abstract class TestCase extends BaseTestCase
     /**
      * Each request starts with no resolved user, as a real one does. Without
      * this the guard would remember the previous request's user.
+     *
+     * @param  array<string, mixed>  $parameters
+     * @param  array<string, string>  $cookies
+     * @param  array<string, mixed>  $files
+     * @param  array<string, mixed>  $server
+     * @return TestResponse<Response>
      */
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
     {
@@ -66,7 +74,10 @@ abstract class TestCase extends BaseTestCase
         return $response->json('data.token');
     }
 
-    /** @param  array<string, mixed>  $body */
+    /**
+     * @param  array<string, mixed>  $body
+     * @return TestResponse<JsonResponse>
+     */
     protected function api(string $method, string $uri, ?string $token = null, array $body = []): TestResponse
     {
         $headers = $token === null ? [] : ['Authorization' => "Bearer {$token}"];

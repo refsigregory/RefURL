@@ -34,7 +34,7 @@ class ApiTest extends TestCase
 
         $login = $this->api('POST', '/auth/login', body: ['email' => 'ada@example.com', 'password' => self::PASSWORD]);
         $login->assertOk();
-        $this->assertStringNotContainsString('argon2', $login->getContent());
+        $this->assertStringNotContainsString('argon2', (string) $login->getContent());
     }
 
     public function test_refuses_a_duplicate_email(): void
@@ -135,6 +135,7 @@ class ApiTest extends TestCase
         $this->api('POST', '/urls', $token, ['original_url' => $url])->assertUnprocessable();
     }
 
+    /** @return iterable<array{string}> */
     public static function unsafeUrls(): iterable
     {
         yield ['javascript:alert(1)'];
@@ -150,6 +151,7 @@ class ApiTest extends TestCase
             ->assertJsonPath('error.code', 'bad_request');
     }
 
+    /** @return iterable<string, array{string, string}> */
     public static function badBodies(): iterable
     {
         yield 'truncated' => ['{"original_url":', 'application/json'];
@@ -182,8 +184,8 @@ class ApiTest extends TestCase
 
         $response = $this->get('/api/urls/go/hop1');
         $response->assertStatus(302)->assertHeader('Location', 'https://example.com/x?y=1')->assertHeader('Referrer-Policy', 'no-referrer');
-        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
-        $this->assertSame(1, Url::query()->findOrFail($id)->clicks);
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertSame(1, Url::query()->whereKey($id)->sole()->clicks);
     }
 
     public function test_redirect_refuses_unsafe_stored_urls(): void
@@ -207,7 +209,7 @@ class ApiTest extends TestCase
 
         $this->getJson('/api/health', ['X-Request-ID' => 'abc-123'])->assertHeader('X-Request-ID', 'abc-123');
         $generated = $this->getJson('/api/health', ['X-Request-ID' => '<script>'.str_repeat('a', 200)])->headers->get('X-Request-ID');
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $generated);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $generated);
     }
 
     public function test_cors_allows_only_listed_origins(): void
@@ -221,7 +223,9 @@ class ApiTest extends TestCase
     public function test_auth_is_rate_limited(): void
     {
         config(['refurl.rate_limit.enabled' => true, 'refurl.rate_limit.auth_per_minute' => 2]);
-        $this->app->getProvider(AppServiceProvider::class)->boot();
+        $provider = $this->app->getProvider(AppServiceProvider::class);
+        $this->assertInstanceOf(AppServiceProvider::class, $provider);
+        $provider->boot();
 
         $body = ['email' => 'x@example.com', 'password' => 'whatever-password'];
         $statuses = array_map(fn () => $this->api('POST', '/auth/login', body: $body)->status(), range(1, 3));

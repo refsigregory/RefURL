@@ -17,4 +17,11 @@ class StoreUrlRequest extends ApiRequest
             'short_code' => ['nullable', 'string', self::check(Rules::shortCode(...))],
         ];
     }
+
+    /** @return array{original_url: string, title?: string|null, short_code?: string|null} */
+    public function link(): array
+    {
+        /** @var array{original_url: string, title?: string|null, short_code?: string|null} */
+        return $this->validated();
+    }
 }

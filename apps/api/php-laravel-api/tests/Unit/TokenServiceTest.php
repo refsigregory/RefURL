@@ -41,7 +41,7 @@ class TokenServiceTest extends TestCase
     {
         $claims = ['sub' => '1', 'iss' => 'refurl', 'aud' => 'refurl-api', 'iat' => time(), 'exp' => time() + 60, 'jti' => 'x'];
         $b64 = static fn (string $s): string => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
-        $none = $b64('{"alg":"none","typ":"JWT"}').'.'.$b64(json_encode($claims)).'.';
+        $none = $b64('{"alg":"none","typ":"JWT"}').'.'.$b64(json_encode($claims, JSON_THROW_ON_ERROR)).'.';
         $this->assertNull($this->tokens()->verify($none));
 
         $hs512 = JWT::encode($claims, str_repeat('s', 64), 'HS512');
@@ -54,6 +54,7 @@ class TokenServiceTest extends TestCase
         $this->assertSame($seconds, TokenService::parseDuration($raw));
     }
 
+    /** @return iterable<array{string, int}> */
     public static function durations(): iterable
     {
         yield ['45s', 45];

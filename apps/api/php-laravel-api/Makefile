@@ -1,4 +1,4 @@
-.PHONY: install run test lint fmt audit check
+.PHONY: install run test lint analyse fmt audit check
 
 # Dependencies from composer.lock
 install:
@@ -16,6 +16,10 @@ test:
 lint:
 	vendor/bin/pint --test
 
+# PHPStan with Larastan, level 8 (phpstan.neon)
+analyse:
+	vendor/bin/phpstan analyse --memory-limit=1G
+
 fmt:
 	vendor/bin/pint
 
@@ -24,4 +28,4 @@ audit:
 	composer audit
 
 # What CI runs
-check: lint test
+check: lint analyse test
