@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "refurl-flask-api"
+version = "1.0.0"
+description = "RefURL's Python backend: Flask, SQLAlchemy and the shared Postgres schema"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+# Ranges here; exact versions live in requirements.txt, which is what
+# deployments and CI install.
+dependencies = [
+    "Flask>=3.1,<4",
+    "Flask-SQLAlchemy>=3.1,<4",
+    "SQLAlchemy>=2.0,<3",
+    "psycopg[binary]>=3.2,<4",
+    "PyJWT>=2.10,<3",
+    "argon2-cffi>=25.1,<26",
+    "pydantic>=2.11,<3",
+    "Flask-Limiter>=4.0,<5",
+    "flask-cors>=6.0,<7",
+    "gunicorn>=23,<28",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9,<10", "ruff>=0.15,<1", "mypy>=2,<3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+filterwarnings = ["error::DeprecationWarning:refurl.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "PT", "N"]
+# Exceptions here are named for the HTTP outcome (NotFound, Conflict), as
+# werkzeug names its own.
+ignore = ["N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["refurl"]
+mypy_path = "src"
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["flask_limiter.*", "flask_cors.*"]
+ignore_missing_imports = true

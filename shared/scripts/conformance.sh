@@ -4,7 +4,7 @@
 #   bash shared/scripts/conformance.sh <stack> [<stack> ...]
 #   bash shared/scripts/conformance.sh all
 #
-# Stacks: express, go, rust, java. For each one it:
+# Stacks: express, go, rust, java, flask. For each one it:
 #   1. recreates a throwaway database and applies the shared migrations and seeds,
 #   2. builds the backend and starts it on a free port,
 #   3. waits for GET /api/health, runs tests/conformance against it, stops it.
@@ -33,7 +33,7 @@ PORT="${CONFORMANCE_PORT:-18080}"
 JWT_SECRET="conformance-only-secret-$(date +%s)-padding-to-64-bytes-xxxxxxxxxxxxxxxx"
 STARTUP_TIMEOUT="${CONFORMANCE_STARTUP_TIMEOUT:-180}"
 
-ALL_STACKS=(express go rust java)
+ALL_STACKS=(express go rust java flask)
 
 usage() {
     echo "Usage: $0 <stack>... | all" >&2
@@ -97,6 +97,19 @@ configure_stack() {
             build_stack() { mvn -B -q -DskipTests package; }
             start_stack() {
                 APP_ENV=test exec java -jar "target/java-spring-boot-api-1.0.0.jar"
+            }
+            ;;
+        flask)
+            STACK_DIR="${ROOT}/apps/api/python-flask-api"
+            build_stack() {
+                [ -x .venv/bin/python ] || python3 -m venv .venv
+                .venv/bin/pip install -q --disable-pip-version-check -r requirements.txt \
+                    && .venv/bin/pip install -q --disable-pip-version-check --no-deps -e .
+            }
+            start_stack() {
+                APP_ENV=test WEB_CONCURRENCY=2 \
+                    RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
+                    exec .venv/bin/gunicorn -c gunicorn.conf.py "refurl:create_app()"
             }
             ;;
         *)

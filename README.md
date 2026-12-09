@@ -18,7 +18,7 @@ A URL shortener built with multiple backends that share the same API contract an
 - [x] Rust: Axum - [setup](./apps/api/rust-axum-api/README.md)
 - [ ] .NET: Minimal API
 - [ ] PHP: Laravel
-- [ ] Python: Flask
+- [x] Python: Flask - [setup](./apps/api/python-flask-api/README.md)
 
 ## Frontend
 
@@ -50,7 +50,7 @@ the shared API contract against every backend over HTTP, with no frontend
 needed:
 
 ```bash
-bash shared/scripts/conformance.sh all     # or: express go rust java
+bash shared/scripts/conformance.sh all     # or: express go rust java flask
 ```
 
 Each backend has a GitHub Actions workflow that runs its own checks and the
@@ -74,6 +74,7 @@ changes. See [tests/conformance](./tests/conformance/README.md).
 │   │   ├── express-typescript-api/
 │   │   ├── go-api/
 │   │   ├── java-spring-boot-api/
+│   │   ├── python-flask-api/
 │   │   └── rust-axum-api/
 │   └── web/
 │       └── react-web/
