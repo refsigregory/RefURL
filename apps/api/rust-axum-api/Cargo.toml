@@ -2,7 +2,7 @@
 name = "refurl-api"
 version = "1.0.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.85"
 description = "RefURL URL shortener API built with Axum"
 license = "MIT"
 publish = false
@@ -17,6 +17,7 @@ test-utils = []
 anyhow = "1.0"
 argon2 = { version = "0.5", features = ["std"] }
 async-trait = "0.1"
+bcrypt = { version = "0.19", default-features = false, features = ["std"] }
 axum = { version = "0.8", features = ["macros"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 governor = "0.8"

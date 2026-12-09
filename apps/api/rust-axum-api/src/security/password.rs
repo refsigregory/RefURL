@@ -7,6 +7,10 @@
 //! hashing and verification run on the blocking pool: at a few hundred
 //! sign-ins a minute, doing this on the async runtime would starve every
 //! other request.
+//!
+//! The Go, Express and Java backends write bcrypt into the same users table.
+//! Those hashes are verified too, so an account works on every backend; new
+//! passwords are always stored as Argon2id.
 
 use std::sync::Arc;
 
@@ -21,6 +25,13 @@ const MEMORY_KIB: u32 = 19 * 1024;
 const ITERATIONS: u32 = 2;
 /// Degree of parallelism.
 const LANES: u32 = 1;
+
+/// Bounds on the Argon2 parameters read from a stored hash. They are far above
+/// what any RefURL backend writes, and stop a tampered row from making one
+/// login use gigabytes of memory or minutes of CPU.
+const MAX_MEMORY_KIB: u32 = 256 * 1024;
+const MAX_ITERATIONS: u32 = 10;
+const MAX_LANES: u32 = 16;
 
 /// Hashes and verifies passwords. Cheap to clone and safe to share.
 #[derive(Clone)]
@@ -56,9 +67,9 @@ impl PasswordHasher {
             .context("password hashing task failed")?
     }
 
-    /// Verifies `password` against `hash`. A stored hash in an unsupported
-    /// format (such as a bcrypt hash written by another backend) fails rather
-    /// than erroring, and is logged so the account can be migrated.
+    /// Verifies `password` against `hash`, an Argon2id PHC string or a bcrypt
+    /// hash written by another backend. A stored hash in any other format
+    /// fails rather than erroring, and is logged so the account can be fixed.
     pub async fn verify(&self, password: String, hash: String) -> bool {
         let argon2 = Arc::clone(&self.argon2);
         tokio::task::spawn_blocking(move || verify_with(&argon2, &password, &hash))
@@ -86,7 +97,19 @@ fn hash_with(argon2: &Argon2<'static>, password: &str) -> anyhow::Result<String>
 }
 
 fn verify_with(argon2: &Argon2<'static>, password: &str, hash: &str) -> bool {
+    if is_bcrypt(hash) {
+        return bcrypt::verify(password, hash).unwrap_or_else(|error| {
+            tracing::warn!(%error, "stored bcrypt hash could not be read");
+            false
+        });
+    }
     match PasswordHash::new(hash) {
+        Ok(parsed) if !within_bounds(&parsed) => {
+            tracing::warn!(
+                "stored Argon2 hash has parameters out of bounds; refusing to verify it"
+            );
+            false
+        }
         Ok(parsed) => argon2.verify_password(password.as_bytes(), &parsed).is_ok(),
         Err(error) => {
             tracing::warn!(
@@ -95,6 +118,24 @@ fn verify_with(argon2: &Argon2<'static>, password: &str, hash: &str) -> bool {
             );
             false
         }
+    }
+}
+
+/// `$2a$`, `$2b$` and `$2y$` are the bcrypt variants the other backends write.
+fn is_bcrypt(hash: &str) -> bool {
+    ["$2a$", "$2b$", "$2y$"]
+        .iter()
+        .any(|prefix| hash.starts_with(prefix))
+}
+
+fn within_bounds(hash: &PasswordHash<'_>) -> bool {
+    match Params::try_from(hash) {
+        Ok(params) => {
+            params.m_cost() <= MAX_MEMORY_KIB
+                && params.t_cost() <= MAX_ITERATIONS
+                && params.p_cost() <= MAX_LANES
+        }
+        Err(_) => false,
     }
 }
 
@@ -132,7 +173,7 @@ mod tests {
     async fn rejects_a_hash_in_an_unsupported_format() {
         let hasher = PasswordHasher::new().expect("hasher builds");
 
-        // What the shared seed data and the Express backend leave behind.
+        // Plain text from seed data, a truncated bcrypt hash, nothing at all.
         for stored in ["dummypassword", "$2a$10$abcdefghijklmnopqrstuv", ""] {
             assert!(
                 !hasher
@@ -141,6 +182,45 @@ mod tests {
                 "{stored} must not authenticate anyone"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn verifies_bcrypt_written_by_other_backends() {
+        let hasher = PasswordHasher::new().expect("hasher builds");
+        // Written by the Python bcrypt library at cost 4.
+        let stored = "$2b$04$5JRePI4Cydj9sS4Lr4ZfWOdJU7/JXak7KDSUFoHs.APYDJwNQsgIm";
+
+        assert!(
+            hasher
+                .verify("Corr3ct-Horse-Battery!".to_owned(), stored.to_owned())
+                .await
+        );
+        assert!(
+            !hasher
+                .verify("wrong-password-123".to_owned(), stored.to_owned())
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn verifies_argon2id_written_by_other_backends_and_bounds_its_cost() {
+        let hasher = PasswordHasher::new().expect("hasher builds");
+        // Written by argon2-cffi (the Flask backend).
+        let stored = "$argon2id$v=19$m=19456,t=2,p=1$ex1ORx/HRDr2Yt1mD9VhxA$lko0unEQFcYn4s8ZE9Ood2taUP5wapDFg2BjMG6wexc";
+
+        assert!(
+            hasher
+                .verify("Corr3ct-Horse-Battery!".to_owned(), stored.to_owned())
+                .await
+        );
+        assert!(
+            !hasher
+                .verify(
+                    "Corr3ct-Horse-Battery!".to_owned(),
+                    stored.replace("m=19456", "m=9999999"),
+                )
+                .await
+        );
     }
 
     #[tokio::test]

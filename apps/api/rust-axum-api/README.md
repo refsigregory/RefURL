@@ -7,7 +7,7 @@ with no change beyond `VITE_API_URL`.
 
 ## Prerequisites
 
-- Rust 1.82 or later (`rustup` recommended)
+- Rust 1.85 or later (`rustup` recommended)
 - PostgreSQL
 - Atlas CLI, for the shared migrations
 
@@ -160,7 +160,9 @@ router, middleware and services over an in-memory store, with no database.
   on the blocking pool so sign-ins cannot starve the runtime. A sign-in for an
   unknown email still performs a verification against a decoy hash, so timing
   does not reveal which emails are registered, and both failures return one
-  message.
+  message. Login also verifies the bcrypt hashes the Go, Express and Java
+  backends write, so an account works on every backend; new passwords are
+  always stored as Argon2id. The cost read from a stored hash is bounded.
 - **Tokens.** HS256 with `sub`, `iss`, `aud`, `exp`, `iat` and `jti`, all
   verified; `alg: none` and a token minted for another audience are both
   rejected. Production refuses to start without a real `JWT_SECRET`.
