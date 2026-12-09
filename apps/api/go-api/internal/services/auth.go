@@ -11,7 +11,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/models"
 	"github.com/refsigregory/refurl/apps/api/go-api/pkg/validator"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -28,11 +27,11 @@ type AuthService struct {
 	expiresIn time.Duration
 	// decoyHash is compared against when the email is unknown, so a sign-in
 	// takes as long whether or not the account exists.
-	decoyHash []byte
+	decoyHash string
 }
 
 func NewAuthService(db *gorm.DB, secret string, expiresIn time.Duration) *AuthService {
-	decoy, _ := bcrypt.GenerateFromPassword([]byte("decoy-password-for-timing"), bcrypt.DefaultCost)
+	decoy, _ := hashPassword("decoy-password-for-timing")
 	if expiresIn <= 0 {
 		expiresIn = 24 * time.Hour
 	}
@@ -51,12 +50,12 @@ func (s *AuthService) Register(ctx context.Context, req *models.RegisterRequest)
 		return nil, err
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hashed, err := hashPassword(req.Password)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 
-	user := &models.User{Name: name, Email: email, Password: string(hashed)}
+	user := &models.User{Name: name, Email: email, Password: hashed}
 	// The unique index on email decides, so two concurrent sign-ups for one
 	// address cannot both succeed.
 	if err := s.db.WithContext(ctx).Create(user).Error; err != nil {
@@ -75,14 +74,14 @@ func (s *AuthService) Login(ctx context.Context, req *models.LoginRequest) (*mod
 	var user models.User
 	err := s.db.WithContext(ctx).Where("email = ?", email).First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		_ = bcrypt.CompareHashAndPassword(s.decoyHash, []byte(req.Password))
+		_ = verifyPassword(s.decoyHash, req.Password)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find user: %w", err)
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+	if !verifyPassword(user.Password, req.Password) {
 		return nil, ErrInvalidCredentials
 	}
 
