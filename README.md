@@ -41,7 +41,7 @@ Then follow the setup guide of the backend and frontend you want to run.
 ## API
 
 - Contract: [`shared/contract/openapi.yaml`](./shared/contract/openapi.yaml), the source of truth every backend serves
-- Postman collection: https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
+- Postman collection: [`shared/postman/refurl.postman_collection.json`](./shared/postman/refurl.postman_collection.json) (import it, set `baseUrl` to any backend), also published at https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
 
 ## Testing
 
@@ -87,6 +87,7 @@ changes. See [tests/conformance](./tests/conformance/README.md).
 │   └── seeds/
 ├── shared/
 │   ├── contract/      # OpenAPI contract shared by every backend
+│   ├── postman/       # Postman collection for the same API
 │   └── scripts/
 ├── tests/
 │   └── conformance/   # black-box API suite, run against each backend
