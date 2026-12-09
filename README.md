@@ -15,7 +15,7 @@ A URL shortener built with multiple backends that share the same API contract an
 - [x] Node.js: Express (TypeScript) - [setup](./apps/api/express-typescript-api/README.md)
 - [x] Go - [setup](./apps/api/go-api/README.md)
 - [ ] Java: Spring Boot (in progress) - [setup](./apps/api/java-spring-boot-api/README.md)
-- [ ] Rust: Axum
+- [x] Rust: Axum - [setup](./apps/api/rust-axum-api/README.md)
 - [ ] .NET: Minimal API
 - [ ] PHP: Laravel
 - [ ] Python: Flask
@@ -58,7 +58,8 @@ Then follow the setup guide of the backend and frontend you want to run.
 │   ├── api/
 │   │   ├── express-typescript-api/
 │   │   ├── go-api/
-│   │   └── java-spring-boot-api/
+│   │   ├── java-spring-boot-api/
+│   │   └── rust-axum-api/
 │   └── web/
 │       └── react-web/
 ├── database/
