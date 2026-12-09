@@ -1,0 +1,89 @@
+name: PHP Laravel API
+
+# Runs only when this backend, the shared contract, the schema or the suite
+# changes. One job: the stack's own checks, then the shared API contract
+# (shared/contract/openapi.yaml) against the built backend and a real Postgres.
+
+on:
+  pull_request:
+    paths:
+      - apps/api/php-laravel-api/**
+      - shared/contract/**
+      - shared/scripts/conformance.sh
+      - tests/conformance/**
+      - database/**
+      - .github/workflows/laravel.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/api/php-laravel-api/**
+      - shared/contract/**
+      - shared/scripts/conformance.sh
+      - tests/conformance/**
+      - database/**
+      - .github/workflows/laravel.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laravel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  laravel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            tests/conformance/package-lock.json
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, pdo_sqlite, mbstring
+          coverage: none
+          tools: composer:v2
+
+      - name: Composer cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('apps/api/php-laravel-api/composer.lock') }}
+          restore-keys: composer-
+
+      - name: Checks
+        working-directory: apps/api/php-laravel-api
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          vendor/bin/pint --test
+          vendor/bin/phpunit
+
+      - name: API contract
+        env:
+          DB_HOST: localhost
+          DB_PASSWORD: password
+        run: bash shared/scripts/conformance.sh laravel
+
+      - name: Server log
+        if: failure()
+        run: tail -n 100 tests/conformance/logs/laravel.log || true

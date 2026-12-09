@@ -4,7 +4,7 @@
 #   bash shared/scripts/conformance.sh <stack> [<stack> ...]
 #   bash shared/scripts/conformance.sh all
 #
-# Stacks: express, go, rust, java, flask, dotnet. For each one it:
+# Stacks: express, go, rust, java, flask, dotnet, laravel. For each one it:
 #   1. recreates a throwaway database and applies the shared migrations and seeds,
 #   2. builds the backend and starts it on a free port,
 #   3. waits for GET /api/health, runs tests/conformance against it, stops it.
@@ -33,7 +33,7 @@ PORT="${CONFORMANCE_PORT:-18080}"
 JWT_SECRET="conformance-only-secret-$(date +%s)-padding-to-64-bytes-xxxxxxxxxxxxxxxx"
 STARTUP_TIMEOUT="${CONFORMANCE_STARTUP_TIMEOUT:-180}"
 
-ALL_STACKS=(express go rust java flask dotnet)
+ALL_STACKS=(express go rust java flask dotnet laravel)
 
 usage() {
     echo "Usage: $0 <stack>... | all" >&2
@@ -119,6 +119,15 @@ configure_stack() {
                 APP_ENV=test \
                     RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
                     exec dotnet out/RefUrl.Api.dll
+            }
+            ;;
+        laravel)
+            STACK_DIR="${ROOT}/apps/api/php-laravel-api"
+            build_stack() { composer install --no-interaction --no-progress --prefer-dist --quiet; }
+            start_stack() {
+                APP_ENV=test PHP_CLI_SERVER_WORKERS=4 \
+                    RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
+                    exec php artisan serve --no-reload --host=127.0.0.1 --port="${PORT}"
             }
             ;;
         *)
