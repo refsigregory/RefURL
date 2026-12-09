@@ -1,16 +1,15 @@
 # RefURL React Frontend
 
-A modern, responsive React frontend for the RefURL URL shortener service. Built with TypeScript, Vite, Tailwind CSS, and React Query.
+The web client for RefURL. It talks to any of the backends through the shared
+API contract.
 
 ## Features
 
-- 🚀 **Modern React Stack**: Built with React 18, TypeScript, and Vite
-- 🎨 **Beautiful UI**: Styled with Tailwind CSS and Headless UI components
-- 🔐 **Authentication**: Complete login/register system with JWT tokens
-- 📊 **URL Management**: Create, edit, delete, and track your shortened URLs
-- 📱 **Responsive Design**: Works perfectly on desktop, tablet, and mobile
-- ⚡ **Fast Performance**: Optimized with React Query for efficient data fetching
-- 🔒 **Protected Routes**: Secure authentication with route protection
+- Sign up and log in with JWT bearer tokens
+- Create, edit and delete short links, with optional custom codes
+- Click counts per link
+- Protected routes for signed-in pages
+- Data fetching and caching with React Query
 
 ## Tech Stack
 
@@ -22,7 +21,7 @@ A modern, responsive React frontend for the RefURL URL shortener service. Built 
 - **React Query** - Data fetching and caching
 - **Axios** - HTTP client
 - **Headless UI** - Accessible UI components
-- **Heroicons** - Beautiful icons
+- **Heroicons** - Icons
 
 ## Getting Started
 
@@ -114,7 +113,7 @@ The frontend integrates with the RefURL API backend. Key endpoints used:
 
 ### Public Features
 - **URL Shortening**: Anyone can shorten URLs without an account
-- **Landing Page**: Beautiful homepage with features showcase
+- **Landing Page**: Homepage that explains the service
 - **User Registration**: Easy account creation process
 
 ### Authenticated Features
