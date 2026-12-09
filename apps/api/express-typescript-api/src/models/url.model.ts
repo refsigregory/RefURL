@@ -3,14 +3,14 @@ import { UrlAttributes } from '../types/url.types';
 import sequelize from '../config/database';
 
 class Url extends Model<UrlAttributes> implements UrlAttributes {
-  public id!: number;
-  public owner!: number | null;
-  public original_url!: string;
-  public short_code!: string;
-  public title!: string | null;
-  public clicks!: number;
-  public created_at!: Date;
-  public clicks_at!: Date;
+  declare id: number;
+  declare owner: number | null;
+  declare original_url: string;
+  declare short_code: string;
+  declare title: string | null;
+  declare clicks: number;
+  declare created_at: Date;
+  declare clicks_at: Date;
 }
 
 Url.init(

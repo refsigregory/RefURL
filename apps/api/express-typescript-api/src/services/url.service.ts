@@ -1,157 +1,160 @@
-import { nanoid } from 'nanoid';
-import { UrlAttributes, UrlResponse, CreateUrlData } from '../types/url.types';
-import { NotFoundError } from '../types/errors';
+import { customAlphabet } from 'nanoid';
+import { Op, UniqueConstraintError } from 'sequelize';
+import {
+  UrlAttributes,
+  UrlResponse,
+  CreateUrlData,
+  UpdateUrlData,
+} from '../types/url.types';
+import { ConflictError, NotFoundError } from '../types/errors';
+import { isSafeRedirectUrl } from '../utils/url';
 import logger from '../utils/logger';
 import Url from '../models/url.model';
 
+/** Generated codes avoid '-' and '_' so they read cleanly in a link. */
+const generateShortCode = customAlphabet(
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+  6
+);
+
+/** Retries when a generated code collides with an existing one. */
+const GENERATE_ATTEMPTS = 5;
+
 export class UrlService {
   async createUrl(data: CreateUrlData): Promise<UrlResponse> {
-    try {
-      const short_code = nanoid(6);
-      const url = await Url.create({
-        original_url: data.original_url,
-        short_code: data?.short_code ? data.short_code : short_code,
-        title: data.title,
-        owner: data.owner_id || null,
-      } as UrlAttributes);
-
-      return this.mapToResponse(url.get({ plain: true }));
-    } catch (error) {
-      logger.error('URL creation error:', error);
-      throw error;
-    }
-  }
-
-  async getUserUrls(user_id: number): Promise<UrlResponse[]> {
-    try {
-      const urls = await Url.findAll({
-        where: { owner: user_id },
-        order: [['created_at', 'DESC']],
-        raw: true,
-      }) as UrlAttributes[];
-
-      return urls.map(this.mapToResponse);
-    } catch (error) {
-      logger.error('User URLs retrieval error:', error);
-      throw error;
-    }
-  }
-
-  async getUrlById(id: number): Promise<UrlResponse> {
-    try {
-      const url = await Url.findOne({ where: { id }, raw: true }) as UrlAttributes | null;
-      if (!url) {
-        throw new NotFoundError('URL not found');
-      }
-      return this.mapToResponse(url);
-    } catch (error) {
-      logger.error('URL retrieval error:', error);
-      throw error;
-    }
-  }
-
-  async getUrlByShortCode(short_code: string): Promise<UrlResponse> {
-    try {
-      const url = await Url.findOne({ 
-        where: { short_code },
-        raw: true 
-      }) as UrlAttributes | null;
-
-      if (!url) {
-        throw new NotFoundError('URL not found');
-      }
-
-      return this.mapToResponse(url);
-    } catch (error) {
-      logger.error('URL retrieval error:', error);
-      throw error;
-    }
-  }
-
-  async incrementClicks(short_code: string): Promise<void> {
-    try {
-      const url = await Url.findOne({ where: { short_code } });
-
-      if (!url) {
-        throw new NotFoundError('URL not found');
-      }
-
-      await url.increment('clicks');
-      await url.update({ clicks_at: new Date() });
-      
-      logger.info(`Clicks incremented for URL: ${short_code}`);
-    } catch (error) {
-      logger.error('URL clicks increment error:', error);
-      throw error;
-    }
-  }
-
-  async updateUrl(id: number, data: { original_url?: string; title?: string; owner_id: number }): Promise<UrlResponse | null> {
-    try {
-      const url = await Url.findOne({
-        where: {
-          id,
-          owner: data.owner_id
+    // A requested code is tried once: taken means taken. A generated one is
+    // retried, because a collision is just bad luck.
+    for (let attempt = 1; ; attempt++) {
+      const short_code = data.short_code || generateShortCode();
+      try {
+        const url = await Url.create({
+          original_url: data.original_url,
+          short_code,
+          title: data.title ?? null,
+          owner: data.owner_id ?? null,
+        } as UrlAttributes);
+        return this.mapToResponse(url.get({ plain: true }));
+      } catch (error) {
+        if (!(error instanceof UniqueConstraintError)) {
+          throw error;
         }
-      });
-
-      if (!url) {
-        return null;
+        if (data.short_code) {
+          throw new ConflictError('This short code is already taken');
+        }
+        if (attempt >= GENERATE_ATTEMPTS) {
+          throw new Error(
+            `No free short code after ${GENERATE_ATTEMPTS} attempts`
+          );
+        }
       }
-
-      const updateData: Partial<UrlAttributes> = {};
-      if (data.original_url) updateData.original_url = data.original_url;
-      if (data.title) updateData.title = data.title;
-
-      await url.update(updateData);
-      return this.mapToResponse(url.get({ plain: true }));
-    } catch (error) {
-      logger.error('URL update error:', error);
-      throw error;
     }
   }
 
-  async deleteUrl(id: number, owner_id: number): Promise<boolean> {
-    try {
-      const deleted = await Url.destroy({
-        where: {
-          id,
-          owner: owner_id
-        }
+  async getUserUrls(owner_id: number): Promise<UrlResponse[]> {
+    const urls = (await Url.findAll({
+      where: { owner: owner_id },
+      order: [
+        ['created_at', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      raw: true,
+    })) as UrlAttributes[];
+
+    return urls.map((url) => this.mapToResponse(url));
+  }
+
+  /** One of the owner's links. Someone else's link is "not found", so ids cannot be probed. */
+  async getUrlById(id: number, owner_id: number): Promise<UrlResponse> {
+    const url = (await Url.findOne({
+      where: { id, owner: owner_id },
+      raw: true,
+    })) as UrlAttributes | null;
+    if (!url) {
+      throw new NotFoundError('URL not found');
+    }
+    return this.mapToResponse(url);
+  }
+
+  /**
+   * Counts a click and returns the link, in one statement so concurrent
+   * clicks are all counted. Rows written by a seed or another backend have
+   * not been through this service's rules, so the target is checked again.
+   */
+  async resolveShortCode(short_code: string): Promise<UrlResponse> {
+    const [affected, rows] = await Url.update(
+      {
+        clicks: Url.sequelize!.literal('clicks + 1'),
+        clicks_at: new Date(),
+      } as never,
+      { where: { short_code }, returning: true }
+    );
+
+    const url =
+      affected > 0 ? (rows[0].get({ plain: true }) as UrlAttributes) : null;
+    if (!url || !isSafeRedirectUrl(url.original_url)) {
+      throw new NotFoundError('URL not found');
+    }
+
+    logger.debug(`Click recorded for ${short_code}`);
+    return this.mapToResponse(url);
+  }
+
+  async updateUrl(
+    id: number,
+    owner_id: number,
+    data: UpdateUrlData
+  ): Promise<UrlResponse> {
+    const url = await Url.findOne({ where: { id, owner: owner_id } });
+    if (!url) {
+      throw new NotFoundError('URL not found');
+    }
+
+    if (
+      data.short_code !== undefined &&
+      data.short_code !== url.get('short_code')
+    ) {
+      const taken = await Url.count({
+        where: { short_code: data.short_code, id: { [Op.ne]: id } },
       });
-      return deleted > 0;
+      if (taken > 0) {
+        throw new ConflictError('This short code is already taken');
+      }
+    }
+
+    const changes: Partial<UrlAttributes> = {};
+    if (data.original_url !== undefined)
+      changes.original_url = data.original_url;
+    if (data.title !== undefined) changes.title = data.title || null;
+    if (data.short_code !== undefined) changes.short_code = data.short_code;
+
+    try {
+      await url.update(changes);
     } catch (error) {
-      logger.error('URL deletion error:', error);
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictError('This short code is already taken');
+      }
       throw error;
+    }
+    return this.mapToResponse(url.get({ plain: true }));
+  }
+
+  async deleteUrl(id: number, owner_id: number): Promise<void> {
+    const deleted = await Url.destroy({ where: { id, owner: owner_id } });
+    if (deleted === 0) {
+      throw new NotFoundError('URL not found');
     }
   }
 
   private mapToResponse(url: UrlAttributes): UrlResponse {
     return {
-      id: url.id,
+      id: Number(url.id),
       original_url: url.original_url,
       short_code: url.short_code,
-      title: url.title,
-      clicks: url.clicks,
+      title: url.title ?? null,
+      clicks: Number(url.clicks),
       created_at: url.created_at,
       clicks_at: url.clicks_at,
     };
-  }
-  
-  async testPerformance() {
-    // Compare the performance of raw and non-raw queries
-    console.time('with raw');
-    const urls1 = await Url.findAll({ 
-      where: { owner: 1 },
-      raw: true 
-    });
-    console.timeEnd('with raw');
-  
-    console.time('without raw');
-    const urls2 = await Url.findAll({ 
-      where: { owner: 1 }
-    });
-    console.timeEnd('without raw');
   }
 }
 

@@ -1,9 +1,10 @@
 import bcrypt from 'bcryptjs';
 import jwt, { SignOptions } from 'jsonwebtoken';
-import { UnauthorizedError, ValidationError } from '../types/errors';
+import { UniqueConstraintError } from 'sequelize';
+import { ConflictError, UnauthorizedError } from '../types/errors';
 import { env } from '../config/env';
 import logger from '../utils/logger';
-import User from '../models/user.model';
+import User, { UserAttributes } from '../models/user.model';
 
 export interface RegisterData {
   email: string;
@@ -16,87 +17,68 @@ export interface LoginData {
   password: string;
 }
 
+/** Compared against when the email is unknown, so both failures take as long. */
+const DECOY_HASH = bcrypt.hashSync('decoy-password-for-timing', 12);
+
+const INVALID_CREDENTIALS = 'Invalid email or password';
+
 export class AuthService {
   async register(data: RegisterData) {
+    const hashedPassword = await bcrypt.hash(data.password, 12);
+
+    let user: User;
     try {
-      // Check if user exists
-      const existingUser = await User.findOne({ where: { email: data.email } });
-      if (existingUser) {
-        throw new ValidationError('User already exists');
-      }
-
-      // Hash password
-      const hashedPassword = await bcrypt.hash(data.password, 12);
-
-      // Create user
-      const user = await User.create({
+      // The unique index on email decides, so two concurrent sign-ups for one
+      // address cannot both succeed.
+      user = await User.create({
         email: data.email,
         name: data.name,
-        password: hashedPassword
-      } as any);
-
-      // Generate JWT token
-      const token = this.generateToken(user.id.toString());
-
-      logger.info(`User registered: ${data.email}`);
-
-      return {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-        },
-        token,
-      };
+        password: hashedPassword,
+      } as UserAttributes);
     } catch (error) {
-      logger.error('Registration error:', error);
+      if (error instanceof UniqueConstraintError) {
+        throw new ConflictError('An account with this email already exists');
+      }
       throw error;
     }
+
+    logger.info(`User registered: ${user.id}`);
+    return this.authResult(user);
   }
 
   async login(data: LoginData) {
-    try {
-      // Find user
-      const user = await User.findOne({ where: { email: data.email } });
-      if (!user) {
-        throw new UnauthorizedError('Invalid credentials');
-      }
-
-      // Verify password
-      const isValidPassword = await bcrypt.compare(data.password, user.password);
-      if (!isValidPassword) {
-        throw new UnauthorizedError('Invalid credentials');
-      }
-
-      // Generate JWT token
-      const token = this.generateToken(user.id.toString());
-
-      logger.info(`User logged in: ${data.email}`);
-
-      return {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-        },
-        token,
-      };
-    } catch (error) {
-      logger.error('Login error:', error);
-      throw error;
+    const user = await User.findOne({ where: { email: data.email } });
+    if (!user) {
+      await bcrypt.compare(data.password, DECOY_HASH);
+      throw new UnauthorizedError(INVALID_CREDENTIALS);
     }
+
+    const isValidPassword = await bcrypt.compare(data.password, user.password);
+    if (!isValidPassword) {
+      throw new UnauthorizedError(INVALID_CREDENTIALS);
+    }
+
+    return this.authResult(user);
+  }
+
+  private authResult(user: User) {
+    return {
+      user: {
+        id: Number(user.id),
+        email: user.email,
+        name: user.name,
+      },
+      token: this.generateToken(String(user.id)),
+    };
   }
 
   private generateToken(userId: string): string {
     const options: SignOptions = {
-      expiresIn: env.JWT_EXPIRES_IN as unknown as number
+      algorithm: 'HS256',
+      expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
     };
-    
-    return jwt.sign(
-      { userId },
-      env.JWT_SECRET,
-      options
-    );
+
+    return jwt.sign({ userId }, env.JWT_SECRET, options);
   }
 }
 

@@ -6,21 +6,53 @@ import * as authController from '../../controllers/auth.controller';
 
 const router = Router();
 
-router.post('/register',
+router.post(
+  '/register',
   validate([
-    body('email').isEmail().withMessage('Valid email is required'),
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
-    body('name').notEmpty().withMessage('Name is required'),
+    body('email')
+      .isString()
+      .bail()
+      .trim()
+      .isEmail()
+      .withMessage('Valid email is required')
+      .bail()
+      .isLength({ max: 255 })
+      .toLowerCase(),
+    body('password')
+      .isString()
+      .bail()
+      .isLength({ min: 8, max: 128 })
+      .withMessage('Password must be between 8 and 128 characters'),
+    body('name')
+      .isString()
+      .bail()
+      .trim()
+      .notEmpty()
+      .withMessage('Name is required')
+      .bail()
+      .isLength({ max: 255 })
+      .withMessage('Name must be at most 255 characters'),
   ]),
   asyncHandler(authController.register)
 );
 
-router.post('/login',
+router.post(
+  '/login',
   validate([
-    body('email').isEmail().withMessage('Valid email is required'),
-    body('password').notEmpty().withMessage('Password is required'),
+    body('email')
+      .isString()
+      .bail()
+      .trim()
+      .toLowerCase()
+      .notEmpty()
+      .withMessage('Email is required'),
+    body('password')
+      .isString()
+      .bail()
+      .notEmpty()
+      .withMessage('Password is required'),
   ]),
   asyncHandler(authController.login)
 );
 
-export default router; 
+export default router;

@@ -11,10 +11,13 @@ interface ConfigAttributes {
 
 interface ConfigCreationAttributes extends Optional<ConfigAttributes, 'id'> {}
 
-class Config extends Model<ConfigAttributes, ConfigCreationAttributes> implements ConfigAttributes {
-  public id!: number;
-  public CONFIG_NAME!: string;
-  public CONFIG_VALUE!: string;
+class Config
+  extends Model<ConfigAttributes, ConfigCreationAttributes>
+  implements ConfigAttributes
+{
+  declare id: number;
+  declare CONFIG_NAME: string;
+  declare CONFIG_VALUE: string;
 }
 
 Config.init(
@@ -28,19 +31,19 @@ Config.init(
       type: DataTypes.STRING(255),
       allowNull: false,
       unique: true,
-      field: 'CONFIG_NAME'
+      field: 'CONFIG_NAME',
     },
     CONFIG_VALUE: {
       type: DataTypes.STRING(255),
       allowNull: false,
-      field: 'CONFIG_VALUE'
+      field: 'CONFIG_VALUE',
     },
   },
   {
     sequelize,
     tableName: 'configs',
     modelName: 'Config',
-    timestamps: false
+    timestamps: false,
   }
 );
 
@@ -50,14 +53,14 @@ export interface AppConfig {
   APP_NAME: string;
   APP_VERSION: string;
   APP_DESCRIPTION: string;
-  
+
   // URL Settings
   MAX_URL_LENGTH: number;
   MIN_SHORT_CODE_LENGTH: number;
   MAX_SHORT_CODE_LENGTH: number;
   DEFAULT_EXPIRY_DAYS: number;
   ALLOW_CUSTOM_CODES: boolean;
-  
+
   // Features
   REQUIRE_REGISTRATION: boolean;
   ANALYTICS_ENABLED: boolean;
@@ -66,10 +69,10 @@ export interface AppConfig {
   MAINTENANCE_MODE: boolean;
   REGISTRATION_ENABLED: boolean;
   EMAIL_VERIFICATION_REQUIRED: boolean;
-  
+
   // UI
   DEFAULT_THEME: string;
-  
+
   // Contact
   CONTACT_EMAIL: string;
   PRIVACY_POLICY_URL: string;
@@ -85,14 +88,14 @@ export class ConfigService {
     ['APP_NAME', 'string'],
     ['APP_VERSION', 'string'],
     ['APP_DESCRIPTION', 'string'],
-    
+
     // URL Settings
     ['MAX_URL_LENGTH', 'number'],
     ['MIN_SHORT_CODE_LENGTH', 'number'],
     ['MAX_SHORT_CODE_LENGTH', 'number'],
     ['DEFAULT_EXPIRY_DAYS', 'number'],
     ['ALLOW_CUSTOM_CODES', 'boolean'],
-    
+
     // Features
     ['REQUIRE_REGISTRATION', 'boolean'],
     ['ANALYTICS_ENABLED', 'boolean'],
@@ -101,10 +104,10 @@ export class ConfigService {
     ['MAINTENANCE_MODE', 'boolean'],
     ['REGISTRATION_ENABLED', 'boolean'],
     ['EMAIL_VERIFICATION_REQUIRED', 'boolean'],
-    
+
     // UI
     ['DEFAULT_THEME', 'string'],
-    
+
     // Contact
     ['CONTACT_EMAIL', 'string'],
     ['PRIVACY_POLICY_URL', 'string'],
@@ -131,7 +134,9 @@ export class ConfigService {
     }
   }
 
-  public async getConfig<T extends keyof AppConfig>(key: T): Promise<AppConfig[T]> {
+  public async getConfig<T extends keyof AppConfig>(
+    key: T
+  ): Promise<AppConfig[T]> {
     if (this.configCache.has(key)) {
       return this.configCache.get(key);
     }
@@ -146,7 +151,10 @@ export class ConfigService {
     return value;
   }
 
-  public async setConfig<T extends keyof AppConfig>(key: T, value: AppConfig[T]): Promise<void> {
+  public async setConfig<T extends keyof AppConfig>(
+    key: T,
+    value: AppConfig[T]
+  ): Promise<void> {
     const stringValue = String(value);
     await Config.upsert({
       CONFIG_NAME: key,
@@ -172,7 +180,10 @@ export class ConfigService {
     const configs = await Config.findAll();
     for (const config of configs) {
       const key = config.CONFIG_NAME as keyof AppConfig;
-      this.configCache.set(key, this.parseConfigValue(key, config.CONFIG_VALUE));
+      this.configCache.set(
+        key,
+        this.parseConfigValue(key, config.CONFIG_VALUE)
+      );
     }
   }
 
@@ -195,4 +206,4 @@ export class ConfigService {
   }
 }
 
-export const configService = ConfigService.getInstance(); 
+export const configService = ConfigService.getInstance();

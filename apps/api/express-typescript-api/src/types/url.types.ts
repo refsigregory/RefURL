@@ -25,3 +25,9 @@ export interface CreateUrlData {
   owner_id?: number;
   short_code?: string;
 }
+
+export interface UpdateUrlData {
+  original_url?: string;
+  title?: string;
+  short_code?: string;
+}

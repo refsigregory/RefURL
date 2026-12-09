@@ -1,31 +1,61 @@
+import { UniqueConstraintError } from 'sequelize';
 import { UrlService } from '../../services/url.service';
 import Url from '../../models/url.model';
-import { NotFoundError } from '../../types/errors';
+import { ConflictError, NotFoundError } from '../../types/errors';
 
-// Mock dependencies
-jest.mock('../../models/url.model');
+jest.mock('../../models/url.model', () => ({
+  __esModule: true,
+  default: {
+    create: jest.fn(),
+    findAll: jest.fn(),
+    findOne: jest.fn(),
+    update: jest.fn(),
+    destroy: jest.fn(),
+    count: jest.fn(),
+    sequelize: { literal: (sql: string) => sql },
+  },
+}));
 jest.mock('nanoid', () => ({
-  nanoid: () => 'abc123'
+  customAlphabet: () => () => 'abc123',
 }));
 jest.mock('../../utils/logger', () => ({
   info: jest.fn(),
   error: jest.fn(),
   warn: jest.fn(),
-  debug: jest.fn()
+  debug: jest.fn(),
 }));
+
+const mocked = Url as unknown as Record<string, jest.Mock>;
+
+const row = {
+  id: 1,
+  original_url: 'https://example.com',
+  short_code: 'abc123',
+  title: 'Test URL',
+  clicks: 0,
+  created_at: new Date(),
+  clicks_at: new Date(),
+  owner: 123,
+};
+
+const instance = (plain: typeof row) => ({
+  get: (key?: string | { plain: boolean }) =>
+    typeof key === 'string' ? plain[key as keyof typeof row] : plain,
+  update: jest.fn(),
+});
+
+const response = {
+  id: row.id,
+  original_url: row.original_url,
+  short_code: row.short_code,
+  title: row.title,
+  clicks: row.clicks,
+  created_at: row.created_at,
+  clicks_at: row.clicks_at,
+};
 
 describe('UrlService', () => {
   let urlService: UrlService;
-  const mockUrl = {
-    id: 1,
-    original_url: 'https://example.com',
-    short_code: 'abc123',
-    title: 'Test URL',
-    clicks: 0,
-    created_at: new Date(),
-    clicks_at: new Date(),
-    owner: 123
-  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -33,151 +63,164 @@ describe('UrlService', () => {
   });
 
   describe('createUrl', () => {
-    it('creates a new URL with generated short code', async () => {
-      // Arrange
-      const createData = {
-        original_url: 'https://example.com',
-        title: 'Test URL',
-        owner_id: 123
-      };
-      (Url.create as jest.Mock).mockResolvedValue(mockUrl);
+    it('creates a URL with a generated short code', async () => {
+      mocked.create.mockResolvedValue(instance(row));
 
-      // Act
-      const result = await urlService.createUrl(createData);
-
-      // Assert
-      expect(Url.create).toHaveBeenCalledWith({
-        original_url: createData.original_url,
-        short_code: 'abc123',
-        title: createData.title,
-        owner: createData.owner_id
-      });
-      expect(result).toEqual({
-        id: mockUrl.id,
-        original_url: mockUrl.original_url,
-        short_code: mockUrl.short_code,
-        title: mockUrl.title,
-        clicks: mockUrl.clicks,
-        created_at: mockUrl.created_at,
-        clicks_at: mockUrl.clicks_at
-      });
-    });
-
-    it('creates a new URL with custom short code', async () => {
-      // Arrange
-      const createData = {
-        original_url: 'https://example.com',
-        title: 'Test URL',
+      const result = await urlService.createUrl({
+        original_url: row.original_url,
+        title: row.title,
         owner_id: 123,
-        short_code: 'custom123'
-      };
-      (Url.create as jest.Mock).mockResolvedValue({
-        ...mockUrl,
-        short_code: 'custom123'
       });
 
-      // Act
-      const result = await urlService.createUrl(createData);
-
-      // Assert
-      expect(Url.create).toHaveBeenCalledWith({
-        original_url: createData.original_url,
-        short_code: 'custom123',
-        title: createData.title,
-        owner: createData.owner_id
+      expect(mocked.create).toHaveBeenCalledWith({
+        original_url: row.original_url,
+        short_code: 'abc123',
+        title: row.title,
+        owner: 123,
       });
-      expect(result.short_code).toBe('custom123');
+      expect(result).toEqual(response);
+    });
+
+    it('honours a requested short code', async () => {
+      mocked.create.mockResolvedValue(
+        instance({ ...row, short_code: 'custom1' })
+      );
+
+      const result = await urlService.createUrl({
+        original_url: row.original_url,
+        short_code: 'custom1',
+      });
+
+      expect(mocked.create).toHaveBeenCalledWith(
+        expect.objectContaining({ short_code: 'custom1', owner: null })
+      );
+      expect(result.short_code).toBe('custom1');
+    });
+
+    it('throws ConflictError when a requested code is taken', async () => {
+      mocked.create.mockRejectedValue(new UniqueConstraintError({}));
+
+      await expect(
+        urlService.createUrl({
+          original_url: row.original_url,
+          short_code: 'taken',
+        })
+      ).rejects.toThrow(ConflictError);
+      expect(mocked.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries a generated code that collides', async () => {
+      mocked.create
+        .mockRejectedValueOnce(new UniqueConstraintError({}))
+        .mockResolvedValueOnce(instance(row));
+
+      await urlService.createUrl({ original_url: row.original_url });
+
+      expect(mocked.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns ids and counters as numbers', async () => {
+      mocked.create.mockResolvedValue(
+        instance({ ...row, id: '7', clicks: '3' } as unknown as typeof row)
+      );
+
+      const result = await urlService.createUrl({
+        original_url: row.original_url,
+      });
+
+      expect(result.id).toBe(7);
+      expect(result.clicks).toBe(3);
     });
   });
 
-  describe('getUrlByShortCode', () => {
-    it('returns URL when found', async () => {
-      // Arrange
-      (Url.findOne as jest.Mock).mockResolvedValue(mockUrl);
+  describe('getUrlById', () => {
+    it("only looks in the owner's links", async () => {
+      mocked.findOne.mockResolvedValue(row);
 
-      // Act
-      const result = await urlService.getUrlByShortCode('abc123');
+      await urlService.getUrlById(1, 123);
 
-      // Assert
-      expect(Url.findOne).toHaveBeenCalledWith({
-        where: { short_code: 'abc123' },
-        raw: true
-      });
-      expect(result).toEqual({
-        id: mockUrl.id,
-        original_url: mockUrl.original_url,
-        short_code: mockUrl.short_code,
-        title: mockUrl.title,
-        clicks: mockUrl.clicks,
-        created_at: mockUrl.created_at,
-        clicks_at: mockUrl.clicks_at
+      expect(mocked.findOne).toHaveBeenCalledWith({
+        where: { id: 1, owner: 123 },
+        raw: true,
       });
     });
 
-    it('throws NotFoundError when URL not found', async () => {
-      // Arrange
-      (Url.findOne as jest.Mock).mockResolvedValue(null);
+    it("throws NotFoundError for someone else's link", async () => {
+      mocked.findOne.mockResolvedValue(null);
 
-      // Act & Assert
-      await expect(urlService.getUrlByShortCode('nonexistent')).rejects.toThrow(NotFoundError);
+      await expect(urlService.getUrlById(1, 999)).rejects.toThrow(
+        NotFoundError
+      );
     });
   });
 
-  describe('incrementClicks', () => {
-    it('increments clicks and updates clicks_at', async () => {
-      // Arrange
-      const mockUrlInstance = {
-        increment: jest.fn(),
-        update: jest.fn()
-      };
-      (Url.findOne as jest.Mock).mockResolvedValue(mockUrlInstance);
+  describe('resolveShortCode', () => {
+    it('counts the click and returns the link', async () => {
+      mocked.update.mockResolvedValue([1, [instance({ ...row, clicks: 1 })]]);
 
-      // Act
-      await urlService.incrementClicks('abc123');
+      const result = await urlService.resolveShortCode('abc123');
 
-      // Assert
-      expect(mockUrlInstance.increment).toHaveBeenCalledWith('clicks');
-      expect(mockUrlInstance.update).toHaveBeenCalledWith({
-        clicks_at: expect.any(Date)
-      });
+      expect(result.clicks).toBe(1);
+      expect(mocked.update).toHaveBeenCalledWith(
+        expect.objectContaining({ clicks: 'clicks + 1' }),
+        { where: { short_code: 'abc123' }, returning: true }
+      );
     });
 
-    it('throws NotFoundError when URL not found', async () => {
-      // Arrange
-      (Url.findOne as jest.Mock).mockResolvedValue(null);
+    it('throws NotFoundError for an unknown code', async () => {
+      mocked.update.mockResolvedValue([0, []]);
 
-      // Act & Assert
-      await expect(urlService.incrementClicks('nonexistent')).rejects.toThrow(NotFoundError);
+      await expect(urlService.resolveShortCode('nope')).rejects.toThrow(
+        NotFoundError
+      );
+    });
+
+    it('refuses to redirect to a stored unsafe URL', async () => {
+      mocked.update.mockResolvedValue([
+        1,
+        [instance({ ...row, original_url: 'javascript:alert(1)' })],
+      ]);
+
+      await expect(urlService.resolveShortCode('abc123')).rejects.toThrow(
+        NotFoundError
+      );
+    });
+  });
+
+  describe('updateUrl', () => {
+    it("throws NotFoundError when the link is not the caller's", async () => {
+      mocked.findOne.mockResolvedValue(null);
+
+      await expect(
+        urlService.updateUrl(1, 999, { title: 'x' })
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws ConflictError when the new short code is taken', async () => {
+      mocked.findOne.mockResolvedValue(instance(row));
+      mocked.count.mockResolvedValue(1);
+
+      await expect(
+        urlService.updateUrl(1, 123, { short_code: 'taken' })
+      ).rejects.toThrow(ConflictError);
     });
   });
 
   describe('deleteUrl', () => {
-    it('deletes URL successfully', async () => {
-      // Arrange
-      (Url.destroy as jest.Mock).mockResolvedValue(1);
+    it("deletes the owner's link", async () => {
+      mocked.destroy.mockResolvedValue(1);
 
-      // Act
-      const result = await urlService.deleteUrl(1, 123);
+      await urlService.deleteUrl(1, 123);
 
-      // Assert
-      expect(Url.destroy).toHaveBeenCalledWith({
-        where: {
-          id: 1,
-          owner: 123
-        }
+      expect(mocked.destroy).toHaveBeenCalledWith({
+        where: { id: 1, owner: 123 },
       });
-      expect(result).toBe(true);
     });
 
-    it('returns false when URL not found', async () => {
-      // Arrange
-      (Url.destroy as jest.Mock).mockResolvedValue(0);
+    it('throws NotFoundError when nothing was deleted', async () => {
+      mocked.destroy.mockResolvedValue(0);
 
-      // Act
-      const result = await urlService.deleteUrl(999, 123);
-
-      // Assert
-      expect(result).toBe(false);
+      await expect(urlService.deleteUrl(1, 123)).rejects.toThrow(NotFoundError);
     });
   });
-}); 
+});
