@@ -40,11 +40,25 @@ Then follow the setup guide of the backend and frontend you want to run.
 
 ## API
 
+- Contract: [`shared/contract/openapi.yaml`](./shared/contract/openapi.yaml), the source of truth every backend serves
 - Postman collection: https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
+
+## Testing
+
+Each backend has its own unit tests. On top of those, one black-box suite runs
+the shared API contract against every backend over HTTP, with no frontend
+needed:
+
+```bash
+bash shared/scripts/conformance.sh all     # or: express go rust java
+```
+
+CI runs both for every stack on each pull request. See
+[tests/conformance](./tests/conformance/README.md).
 
 ## Conventions
 
-- Every backend follows the same API contract, so backends can be swapped.
+- Every backend follows the same API contract (`shared/contract/openapi.yaml`), so backends can be swapped. The conformance suite enforces it.
 - File and folder names use kebab-case, unless the language has a different standard.
 - [FE] Components use PascalCase names inside kebab-case files (`use-login.ts`, `auth-layout.tsx`).
 - [FE] `@/` maps to `src/`.
@@ -68,7 +82,10 @@ Then follow the setup guide of the backend and frontend you want to run.
 │   ├── schema/        # HCL schema
 │   └── seeds/
 ├── shared/
+│   ├── contract/      # OpenAPI contract shared by every backend
 │   └── scripts/
+├── tests/
+│   └── conformance/   # black-box API suite, run against each backend
 └── docs/
 ```
 

@@ -1,0 +1,363 @@
+openapi: 3.1.0
+info:
+  title: RefURL API
+  version: 1.0.0
+  description: |
+    The contract every RefURL backend serves, so that any backend can be
+    swapped behind the React app. Paths are relative to `API_PREFIX`
+    (`/api` by default).
+
+    `tests/conformance` runs this contract against a live backend. A change to
+    the API starts here: update this file, then the suite, then the backends.
+
+    Rules that apply to every endpoint:
+
+    - JSON responses use the `Success` or `Error` envelope, except the health
+      endpoints, which return their snapshot unwrapped for probes and uptime
+      checks.
+    - Authenticated requests send `Authorization: Bearer <token>`. A missing,
+      malformed or forged token answers `401`.
+    - A link that belongs to someone else answers `404`, never `200` or `403`,
+      so ids cannot be probed.
+    - Every response carries `X-Content-Type-Options: nosniff`.
+servers:
+  - url: http://localhost:8080/api
+security: []
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness and readiness
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: A dependency is down
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /health/detailed:
+    get:
+      operationId: getDetailedHealth
+      summary: Health plus counters and settings
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: A dependency is down
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /auth/register:
+    post:
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSuccess' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: The email is already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSuccess' }
+        '401':
+          description: Wrong email or password, with one message for both
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /urls/shorten:
+    post:
+      operationId: shortenUrl
+      summary: Public shortening; attributed to the caller when a token is sent
+      security: [{}, { bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUrlRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlSuccess' }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /urls:
+    post:
+      operationId: createUrl
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUrlRequest' }
+      responses:
+        '201':
+          description: Created, owned by the caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlSuccess' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409':
+          description: The requested short code is taken
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      operationId: listUrls
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: The caller's links, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlListSuccess' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /urls/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: getUrl
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: One of the caller's links
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlSuccess' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateUrl
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUrlRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlSuccess' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteUrl
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Acknowledged' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /urls/go/{short_code}:
+    parameters:
+      - name: short_code
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: followUrl
+      summary: Count a click and redirect
+      description: |
+        `302`, not `301`: a permanent redirect is cached by the browser, after
+        which clicks stop counting and an edited link no longer takes effect.
+      responses:
+        '302':
+          description: Redirect to the original URL
+          headers:
+            Location:
+              required: true
+              schema: { type: string, format: uri }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Error:
+      description: An error, in the shared envelope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Id:
+      type: integer
+      minimum: 1
+
+    Timestamp:
+      type: string
+      minLength: 1
+
+    Health:
+      type: object
+      required: [status, timestamp, database]
+      properties:
+        status: { enum: [healthy, unhealthy] }
+        timestamp: { $ref: '#/components/schemas/Timestamp' }
+        database:
+          type: object
+          required: [status]
+          properties:
+            status: { enum: [connected, disconnected] }
+
+    User:
+      type: object
+      required: [id, email, name]
+      not: { anyOf: [{ required: [password] }, { required: [password_hash] }] }
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string, format: email }
+        name: { type: string, minLength: 1 }
+
+    Url:
+      type: object
+      required: [id, original_url, short_code, title, clicks, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        original_url: { type: string, format: uri }
+        short_code: { type: string, pattern: '^[A-Za-z0-9_-]{1,10}$' }
+        short_url: { type: string, format: uri }
+        title: { type: [string, 'null'] }
+        clicks: { type: integer, minimum: 0 }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name: { type: string }
+        email: { type: string }
+        password: { type: string }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string }
+        password: { type: string }
+
+    CreateUrlRequest:
+      type: object
+      required: [original_url]
+      properties:
+        original_url: { type: string }
+        title: { type: string }
+        short_code: { type: string }
+
+    UpdateUrlRequest:
+      type: object
+      properties:
+        original_url: { type: string }
+        title: { type: string }
+        short_code: { type: string }
+
+    Success:
+      type: object
+      required: [success]
+      properties:
+        success: { const: true }
+        message: { type: string }
+
+    AuthSuccess:
+      allOf:
+        - $ref: '#/components/schemas/Success'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [user, token]
+              properties:
+                user: { $ref: '#/components/schemas/User' }
+                token: { type: string, minLength: 16 }
+
+    UrlSuccess:
+      allOf:
+        - $ref: '#/components/schemas/Success'
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/Url' }
+
+    UrlListSuccess:
+      allOf:
+        - $ref: '#/components/schemas/Success'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Url' }
+
+    Acknowledged:
+      $ref: '#/components/schemas/Success'
+
+    Error:
+      type: object
+      required: [success, error]
+      properties:
+        success: { const: false }
+        message: { type: string }
+        error:
+          type: object
+          required: [message]
+          properties:
+            message: { type: string, minLength: 1 }
+            code: { type: string }
+            details: { type: array }

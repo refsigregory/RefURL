@@ -1,0 +1,19 @@
+{
+  "name": "@refurl/conformance",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Black-box API conformance suite: runs shared/contract/openapi.yaml against a live RefURL backend",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-reporter=spec \"test/**/*.test.mjs\""
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
+  }
+}
