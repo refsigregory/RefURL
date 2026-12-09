@@ -1,49 +1,53 @@
+# Every value comes from the environment, with a development default.
+# The shared DB_* variables are used unless DATABASE_URL is set.
 spring:
   application:
-    name: java-spring-boot-api
+    name: refurl-api
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/refurl}
-    username: ${DATABASE_USERNAME:postgres}
-    password: ${DATABASE_PASSWORD:postgres}
-    driver-class-name: org.postgresql.Driver
+    url: ${DATABASE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:refurl}?sslmode=${DB_SSL_MODE:disable}}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:password}
+    hikari:
+      maximum-pool-size: ${DB_MAX_CONNECTIONS:10}
   jpa:
+    # The schema is owned by the shared Atlas migrations in database/.
+    # Hibernate only checks that the entities still match it.
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: validate
+    open-in-view: false
     properties:
       hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          time_zone: UTC
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+  threads:
+    virtual:
+      enabled: true
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:${APP_PORT:8080}}
   servlet:
-    context-path: /api
+    context-path: ${API_PREFIX:/api}
+  error:
+    whitelabel:
+      enabled: false
+  shutdown: graceful
+  tomcat:
+    max-swallow-size: 64KB
+    max-http-form-post-size: 64KB
 
-springdoc:
-  api-docs:
-    path: /api-docs
-  swagger-ui:
-    path: /swagger-ui.html
-    operationsSorter: method
+app:
+  environment: ${APP_ENV:${NODE_ENV:development}}
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    expires-in: ${JWT_EXPIRES_IN:24h}
+    issuer: refurl
 
 logging:
   level:
     root: INFO
-    com.refurl: DEBUG
-    org.springframework.web: INFO
-    org.hibernate: INFO
-
-jwt:
-  secret: ${JWT_SECRET:your-256-bit-secret-key-here-make-it-long-and-secure-in-production}
-  expiration: ${JWT_EXPIRATION:604800} # 7 days in seconds
-  header: Authorization
-  prefix: "Bearer "
-
-app:
-  security:
-    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
-    allowed-methods: GET,POST,PUT,DELETE,OPTIONS
-    allowed-headers: Authorization,Content-Type
-    exposed-headers: Authorization
-    max-age: 3600 
+    org.hibernate.SQL: WARN
+    # Unique violations are expected (taken emails and codes) and answered with 409.
+    org.hibernate.orm.jdbc.error: ERROR

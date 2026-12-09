@@ -19,14 +19,15 @@ func NewDatabase(config *configs.Config) (*Database, error) {
 	gormLogger := logger.New(
 		log.New(log.Writer(), "\r\n", log.LstdFlags),
 		logger.Config{
-			LogLevel: logger.Info,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
 		},
 	)
 
 	// Open database connection
 	db, err := gorm.Open(postgres.Open(config.GetDSN()), &gorm.Config{
 		Logger: gormLogger,
-		// Disable GORM's auto-migration since using Atlas CLI for migrations
+		// The schema is owned by the shared Atlas migrations in database/.
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 	if err != nil {
@@ -54,11 +55,6 @@ func (db *Database) Close() error {
 		return fmt.Errorf("failed to get database instance: %v", err)
 	}
 	return sqlDB.Close()
-}
-
-// AutoMigrate runs database migrations
-func (db *Database) AutoMigrate(models ...interface{}) error {
-	return db.DB.AutoMigrate(models...)
 }
 
 // GetDB returns the underlying GORM DB instance

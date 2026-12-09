@@ -22,3 +22,5 @@ vendor/
 
 # Go specific
 go.work 
+# Build output
+/bin/

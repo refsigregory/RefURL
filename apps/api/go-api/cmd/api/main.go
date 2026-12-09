@@ -1,9 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/refsigregory/refurl/apps/api/go-api/configs"
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/database"
@@ -13,7 +19,6 @@ import (
 )
 
 func main() {
-	// Load configuration
 	config, err := configs.LoadConfig()
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
@@ -25,31 +30,53 @@ func main() {
 }
 
 func run(config *configs.Config) error {
-	// Initialize database
 	db, err := database.NewDatabase(config)
 	if err != nil {
-		return fmt.Errorf("failed to initialize database: %v", err)
+		return fmt.Errorf("failed to initialize database: %w", err)
 	}
 	defer db.Close()
 
-	// Initialize services
-	healthService := services.NewHealthService()
-	authService := services.NewAuthService(db.GetDB(), config.JWTSecret)
+	healthService := services.NewHealthService(db.GetDB(), config.NodeEnv)
+	authService := services.NewAuthService(db.GetDB(), config.JWTSecret, config.JWTExpiresIn)
 	urlService := services.NewURLService(db.GetDB())
 
-	// Initialize handlers
-	healthHandler := handlers.NewHealthHandler(healthService)
-	authHandler := handlers.NewAuthHandler(authService)
-	urlHandler := handlers.NewURLHandler(urlService)
+	handler := router.New(
+		router.Config{APIPrefix: config.APIPrefix, AllowedOrigins: config.AllowedOrigins},
+		handlers.NewHealthHandler(healthService),
+		handlers.NewAuthHandler(authService),
+		handlers.NewURLHandler(urlService),
+		authService,
+	)
 
-	// Initialize router
-	r := router.NewRouter(healthHandler, authHandler, urlHandler, authService)
+	server := &http.Server{
+		Addr:              ":" + config.Port,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
-	// Initialize your application
-	fmt.Printf("Starting go-api server in %s mode...\n", config.NodeEnv)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	// Start the server
-	port := ":" + config.Port
-	fmt.Printf("Server listening on port %s\n", port)
-	return http.ListenAndServe(port, r)
+	errs := make(chan error, 1)
+	go func() {
+		log.Printf("go-api listening on %s (%s)", server.Addr, config.NodeEnv)
+		errs <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errs:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+	}
+
+	log.Println("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return server.Shutdown(shutdownCtx)
 }

@@ -14,7 +14,7 @@ A URL shortener built with multiple backends that share the same API contract an
 
 - [x] Node.js: Express (TypeScript) - [setup](./apps/api/express-typescript-api/README.md)
 - [x] Go - [setup](./apps/api/go-api/README.md)
-- [ ] Java: Spring Boot (in progress) - [setup](./apps/api/java-spring-boot-api/README.md)
+- [x] Java: Spring Boot - [setup](./apps/api/java-spring-boot-api/README.md)
 - [x] Rust: Axum - [setup](./apps/api/rust-axum-api/README.md)
 - [ ] .NET: Minimal API
 - [ ] PHP: Laravel
@@ -40,11 +40,26 @@ Then follow the setup guide of the backend and frontend you want to run.
 
 ## API
 
+- Contract: [`shared/contract/openapi.yaml`](./shared/contract/openapi.yaml), the source of truth every backend serves
 - Postman collection: https://www.postman.com/speeding-crescent-956789/refurl/collection/a5xv47z/refurl
+
+## Testing
+
+Each backend has its own unit tests. On top of those, one black-box suite runs
+the shared API contract against every backend over HTTP, with no frontend
+needed:
+
+```bash
+bash shared/scripts/conformance.sh all     # or: express go rust java
+```
+
+Each backend has a GitHub Actions workflow that runs its own checks and the
+contract, only when that backend, the contract, the schema or the suite
+changes. See [tests/conformance](./tests/conformance/README.md).
 
 ## Conventions
 
-- Every backend follows the same API contract, so backends can be swapped.
+- Every backend follows the same API contract (`shared/contract/openapi.yaml`), so backends can be swapped. The conformance suite enforces it.
 - File and folder names use kebab-case, unless the language has a different standard.
 - [FE] Components use PascalCase names inside kebab-case files (`use-login.ts`, `auth-layout.tsx`).
 - [FE] `@/` maps to `src/`.
@@ -68,7 +83,10 @@ Then follow the setup guide of the backend and frontend you want to run.
 │   ├── schema/        # HCL schema
 │   └── seeds/
 ├── shared/
+│   ├── contract/      # OpenAPI contract shared by every backend
 │   └── scripts/
+├── tests/
+│   └── conformance/   # black-box API suite, run against each backend
 └── docs/
 ```
 

@@ -1,6 +1,7 @@
 import { AuthService } from '../../services/auth.service';
 import User from '../../models/user.model';
-import { UnauthorizedError, ValidationError } from '../../types/errors';
+import { UniqueConstraintError } from 'sequelize';
+import { ConflictError, UnauthorizedError } from '../../types/errors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
@@ -12,7 +13,7 @@ jest.mock('../../utils/logger', () => ({
   info: jest.fn(),
   error: jest.fn(),
   warn: jest.fn(),
-  debug: jest.fn()
+  debug: jest.fn(),
 }));
 
 describe('AuthService', () => {
@@ -21,7 +22,7 @@ describe('AuthService', () => {
     id: 1,
     email: 'test@example.com',
     password: 'hashedPassword',
-    name: 'Test User'
+    name: 'Test User',
   };
 
   beforeEach(() => {
@@ -39,7 +40,7 @@ describe('AuthService', () => {
       // Act
       const result = await authService.login({
         email: 'test@example.com',
-        password: 'password123'
+        password: 'password123',
       });
 
       // Assert
@@ -47,9 +48,9 @@ describe('AuthService', () => {
         user: {
           id: mockUser.id,
           email: mockUser.email,
-          name: mockUser.name
+          name: mockUser.name,
         },
-        token: 'mock-token'
+        token: 'mock-token',
       });
     });
 
@@ -58,10 +59,12 @@ describe('AuthService', () => {
       (User.findOne as jest.Mock).mockResolvedValue(null);
 
       // Act & Assert
-      await expect(authService.login({
-        email: 'nonexistent@example.com',
-        password: 'password123'
-      })).rejects.toThrow(UnauthorizedError);
+      await expect(
+        authService.login({
+          email: 'nonexistent@example.com',
+          password: 'password123',
+        })
+      ).rejects.toThrow('Invalid email or password');
     });
 
     it('throws UnauthorizedError when password is incorrect', async () => {
@@ -70,10 +73,12 @@ describe('AuthService', () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
       // Act & Assert
-      await expect(authService.login({
-        email: 'test@example.com',
-        password: 'wrongpassword'
-      })).rejects.toThrow(UnauthorizedError);
+      await expect(
+        authService.login({
+          email: 'test@example.com',
+          password: 'wrongpassword',
+        })
+      ).rejects.toThrow(new UnauthorizedError('Invalid email or password'));
     });
   });
 
@@ -83,13 +88,13 @@ describe('AuthService', () => {
       const userData = {
         email: 'new@example.com',
         password: 'password123',
-        name: 'New User'
+        name: 'New User',
       };
       (User.findOne as jest.Mock).mockResolvedValue(null);
       (User.create as jest.Mock).mockResolvedValue({
         ...userData,
         id: 2,
-        password: 'hashedPassword'
+        password: 'hashedPassword',
       });
       (bcrypt.hash as jest.Mock).mockResolvedValue('hashedPassword');
 
@@ -101,24 +106,29 @@ describe('AuthService', () => {
         user: {
           id: 2,
           email: userData.email,
-          name: userData.name
+          name: userData.name,
         },
-        token: 'mock-token'
+        token: 'mock-token',
       });
       expect(bcrypt.hash).toHaveBeenCalledWith(userData.password, 12);
     });
 
-    it('throws ValidationError when user already exists', async () => {
+    it('throws ConflictError when the email is already registered', async () => {
       // Arrange
       const userData = {
         email: 'existing@example.com',
         password: 'password123',
-        name: 'Existing User'
+        name: 'Existing User',
       };
-      (User.findOne as jest.Mock).mockResolvedValue(mockUser);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hashedPassword');
+      (User.create as jest.Mock).mockRejectedValue(
+        new UniqueConstraintError({})
+      );
 
       // Act & Assert
-      await expect(authService.register(userData)).rejects.toThrow(ValidationError);
+      await expect(authService.register(userData)).rejects.toThrow(
+        ConflictError
+      );
     });
   });
-}); 
+});

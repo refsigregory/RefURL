@@ -4,65 +4,67 @@ import (
 	"net/http"
 
 	"github.com/gorilla/mux"
+	"github.com/refsigregory/refurl/apps/api/go-api/internal/api"
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/handlers"
 	"github.com/refsigregory/refurl/apps/api/go-api/internal/middleware"
-	"github.com/refsigregory/refurl/apps/api/go-api/internal/services"
 )
 
-type Router struct {
-	*mux.Router
-	healthHandler *handlers.HealthHandler
-	authHandler   *handlers.AuthHandler
-	urlHandler    *handlers.URLHandler
-	authService   *services.AuthService
+// Config is what the router needs beyond the handlers.
+type Config struct {
+	APIPrefix      string
+	AllowedOrigins []string
 }
 
-func NewRouter(
+// New builds the HTTP handler, middleware included.
+func New(
+	cfg Config,
 	healthHandler *handlers.HealthHandler,
 	authHandler *handlers.AuthHandler,
 	urlHandler *handlers.URLHandler,
-	authService *services.AuthService,
-) *Router {
-	r := &Router{
-		Router:        mux.NewRouter(),
-		healthHandler: healthHandler,
-		authHandler:   authHandler,
-		urlHandler:    urlHandler,
-		authService:   authService,
-	}
+	tokens middleware.TokenValidator,
+) http.Handler {
+	r := mux.NewRouter()
+	r.NotFoundHandler = http.HandlerFunc(notFound)
+	r.MethodNotAllowedHandler = http.HandlerFunc(methodNotAllowed)
 
-	r.setupRoutes()
-	return r
+	prefix := cfg.APIPrefix
+	if prefix == "" {
+		prefix = "/api"
+	}
+	apiRouter := r.PathPrefix(prefix).Subrouter()
+
+	// Public.
+	apiRouter.HandleFunc("/health", healthHandler.GetStatus).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/health/detailed", healthHandler.GetDetailedStatus).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/auth/register", authHandler.Register).Methods(http.MethodPost)
+	apiRouter.HandleFunc("/auth/login", authHandler.Login).Methods(http.MethodPost)
+	apiRouter.HandleFunc("/urls/go/{shortCode}", urlHandler.RedirectToOriginal).Methods(http.MethodGet)
+	apiRouter.Handle("/urls/shorten",
+		middleware.OptionalAuth(tokens)(http.HandlerFunc(urlHandler.ShortenURL)),
+	).Methods(http.MethodPost)
+
+	// Owner-scoped: every route needs a valid token.
+	auth := middleware.Auth(tokens)
+	apiRouter.Handle("/urls", auth(http.HandlerFunc(urlHandler.CreateURL))).Methods(http.MethodPost)
+	apiRouter.Handle("/urls", auth(http.HandlerFunc(urlHandler.GetUserURLs))).Methods(http.MethodGet)
+	apiRouter.Handle("/urls/{id}", auth(http.HandlerFunc(urlHandler.GetURL))).Methods(http.MethodGet)
+	apiRouter.Handle("/urls/{id}", auth(http.HandlerFunc(urlHandler.UpdateURL))).Methods(http.MethodPut)
+	apiRouter.Handle("/urls/{id}", auth(http.HandlerFunc(urlHandler.DeleteURL))).Methods(http.MethodDelete)
+
+	// Outermost first: every response, including a 404 or a recovered panic,
+	// is logged and carries the security headers.
+	var handler http.Handler = r
+	handler = middleware.Recover(handler)
+	handler = middleware.CORS(cfg.AllowedOrigins)(handler)
+	handler = middleware.SecurityHeaders(handler)
+	handler = middleware.Logger(handler)
+	return handler
 }
 
-func (r *Router) setupRoutes() {
-	// API routes
-	api := r.PathPrefix("/api").Subrouter()
+func notFound(w http.ResponseWriter, _ *http.Request) {
+	api.Error(w, http.StatusNotFound, "Route not found")
+}
 
-	// Add middleware
-	api.Use(middleware.Logger)
-	api.Use(middleware.Recover)
-	api.Use(middleware.CORS)
-
-	// Health check routes
-	api.HandleFunc("/health", r.healthHandler.GetStatus).Methods(http.MethodGet)
-	api.HandleFunc("/health/detailed", r.healthHandler.GetDetailedStatus).Methods(http.MethodGet)
-
-	// Auth routes
-	api.HandleFunc("/auth/login", r.authHandler.Login).Methods(http.MethodPost)
-	api.HandleFunc("/auth/register", r.authHandler.Register).Methods(http.MethodPost)
-
-	// Protected routes
-	protected := api.PathPrefix("").Subrouter()
-	protected.Use(middleware.Auth(r.authService))
-
-	// URL routes
-	protected.HandleFunc("/urls", r.urlHandler.CreateURL).Methods(http.MethodPost)
-	protected.HandleFunc("/urls/{id}", r.urlHandler.GetURL).Methods(http.MethodGet)
-	protected.HandleFunc("/urls", r.urlHandler.GetUserURLs).Methods(http.MethodGet)
-	protected.HandleFunc("/urls/{id}", r.urlHandler.UpdateURL).Methods(http.MethodPut)
-	protected.HandleFunc("/urls/{id}", r.urlHandler.DeleteURL).Methods(http.MethodDelete)
-
-	// Redirect routes (public)
-	api.HandleFunc("/urls/go/{shortCode}", r.urlHandler.RedirectToOriginal).Methods(http.MethodGet)
+func methodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	api.Error(w, http.StatusMethodNotAllowed, "Method not allowed")
 }
