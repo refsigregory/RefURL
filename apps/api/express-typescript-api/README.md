@@ -91,6 +91,15 @@ express-typescript-api/
 - `GET /api/urls/go/:shortCode` - Redirect to original URL
 - `DELETE /api/urls/:id` - Delete URL
 
+### Configuration
+
+- `JWT_SECRET` is required in production and must be at least 32 bytes
+  (`openssl rand -base64 48`). The development fallback is refused there.
+- `CORS_ALLOWED_ORIGINS` is a comma-separated list (default: the local dev
+  origins). A wildcard is refused in production.
+- `MAX_BODY_BYTES` caps a JSON body (default 64 KiB); a larger one answers
+  `413`.
+
 ### Rate limiting
 
 Each client IP gets `RATE_LIMIT_PER_MINUTE` requests a minute (default 120),

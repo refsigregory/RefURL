@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
-import path from 'path';
 
 // Load environment variables first
 dotenv.config();
@@ -41,19 +40,21 @@ app.use(helmet({
 app.use(limiter);
 
 // CORS
+// CORS: only the configured origins. The client sends its token in a
+// header, so credentials stay off.
 app.use(cors({
-  origin: env.NODE_ENV === 'production' 
-    ? ['https://url.ref.si'] 
-    : ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:5173'],
-  credentials: true,
+  origin: env.CORS_ALLOWED_ORIGINS.includes('*') ? '*' : env.CORS_ALLOWED_ORIGINS,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Authorization', 'Content-Type'],
+  maxAge: 600,
 }));
 
 // Compression
 app.use(compressionMiddleware);
 
 // Body parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// The API takes JSON only, and small bodies.
+app.use(express.json({ limit: env.MAX_BODY_BYTES }));
 
 // Security headers
 app.use(securityHeaders);
@@ -65,21 +66,8 @@ if (env.NODE_ENV !== 'test') {
   }));
 }
 
-// Static files
-app.use(express.static(path.join(__dirname, '../public')));
-
 // API routes
 app.use(env.API_PREFIX, routes);
-
-// Root route
-app.get('/', (req: Request, res: Response) => {
-  res.json({
-    message: 'Welcome to TypeScript Express API',
-    version: '1.0.0',
-    environment: env.NODE_ENV,
-    docs: `${req.protocol}://${req.get('host')}${env.API_PREFIX}/docs`,
-  });
-});
 
 // 404 handler
 app.use((req: Request, res: Response, next) => {
