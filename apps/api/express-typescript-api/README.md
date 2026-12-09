@@ -91,6 +91,13 @@ express-typescript-api/
 - `GET /api/urls/go/:shortCode` - Redirect to original URL
 - `DELETE /api/urls/:id` - Delete URL
 
+### Passwords
+
+New passwords are stored as bcrypt, like the Go and Java backends. Login
+also verifies the Argon2id hashes the Rust, .NET, Flask and Laravel backends
+write (with `@node-rs/argon2`), so an account works on every backend sharing
+the database. The cost read from a stored Argon2id hash is bounded.
+
 ### Database
 
 This backend uses Sequelize with PostgreSQL by default. For complete database setup and management instructions, see the [Database Guide](../../../docs/database.md).
