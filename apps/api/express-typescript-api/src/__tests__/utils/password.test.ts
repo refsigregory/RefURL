@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashSync } from '@node-rs/bcrypt';
 import { verifyPassword } from '../../utils/password';
 
 // Written by argon2-cffi (the Flask backend) with m=19456, t=2, p=1.
@@ -8,9 +8,15 @@ const PASSWORD = 'Corr3ct-Horse-Battery!';
 
 describe('verifyPassword', () => {
   it('verifies bcrypt', async () => {
-    const stored = bcrypt.hashSync(PASSWORD, 4);
+    const stored = hashSync(PASSWORD, { cost: 4 });
     await expect(verifyPassword(PASSWORD, stored)).resolves.toBe(true);
     await expect(verifyPassword('wrong-password-123', stored)).resolves.toBe(false);
+  });
+
+  it('verifies $2b$ bcrypt written by other backends', async () => {
+    // Written by the Python bcrypt library at cost 4.
+    const stored = '$2b$04$5JRePI4Cydj9sS4Lr4ZfWOdJU7/JXak7KDSUFoHs.APYDJwNQsgIm';
+    await expect(verifyPassword(PASSWORD, stored)).resolves.toBe(true);
   });
 
   it('verifies Argon2id written by other backends', async () => {

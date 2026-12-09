@@ -113,7 +113,7 @@ header. The counters live in memory, per process.
 
 New passwords are stored as bcrypt, like the Go and Java backends. Login
 also verifies the Argon2id hashes the Rust, .NET, Flask and Laravel backends
-write (with `@node-rs/argon2`), so an account works on every backend sharing
+write (with `@node-rs/argon2`; bcrypt is `@node-rs/bcrypt`, native and off the event loop), so an account works on every backend sharing
 the database. The cost read from a stored Argon2id hash is bounded.
 
 ### Database

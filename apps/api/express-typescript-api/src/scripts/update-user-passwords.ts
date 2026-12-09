@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../utils/password';
 import User from '../models/user.model';
 import logger from '../utils/logger';
 import { env } from '../config/env';
@@ -28,7 +28,7 @@ import { env } from '../config/env';
 //   let hashed_password = argon2::Argon2::default().hash_password(password.as_bytes(), &salt).unwrap();
 
 async function encryptPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 12);
+  return hashPassword(password);
 }
 
 async function updateUserPasswords() {

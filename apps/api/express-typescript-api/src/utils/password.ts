@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hash as bcryptHash, hashSync as bcryptHashSync, verify as bcryptVerify } from '@node-rs/bcrypt';
 import { verify as verifyArgon2 } from '@node-rs/argon2';
 
 /**
@@ -7,6 +7,8 @@ import { verify as verifyArgon2 } from '@node-rs/argon2';
  * so those hashes are verified too and an account works on every backend.
  */
 
+// Native bcrypt that runs on the libuv thread pool. A pure-JS bcrypt at this
+// cost blocks the event loop for a few hundred milliseconds per login.
 const BCRYPT_COST = 12;
 
 /**
@@ -20,11 +22,11 @@ const MAX_ITERATIONS = 10;
 const MAX_PARALLELISM = 16;
 
 export function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, BCRYPT_COST);
+  return bcryptHash(password, { cost: BCRYPT_COST });
 }
 
 export function hashPasswordSync(password: string): string {
-  return bcrypt.hashSync(password, BCRYPT_COST);
+  return bcryptHashSync(password, { cost: BCRYPT_COST });
 }
 
 /** Checks a password against a bcrypt or an Argon2id hash. */
@@ -45,7 +47,11 @@ export async function verifyPassword(
       return false;
     }
   }
-  return bcrypt.compare(password, stored);
+  try {
+    return await bcryptVerify(password, stored);
+  } catch {
+    return false;
+  }
 }
 
 function argon2WithinBounds(stored: string): boolean {
