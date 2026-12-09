@@ -83,13 +83,13 @@ configure_stack() {
             ;;
         rust)
             STACK_DIR="${ROOT}/apps/api/rust-axum-api"
-            build_stack() { cargo build --locked --release; }
+            build_stack() { cargo build --locked; }
             start_stack() {
                 APP_ENV=test \
                     DATABASE_URL="postgres://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable" \
                     PUBLIC_BASE_URL="http://localhost:${PORT}" \
                     RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_BURST=1000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
-                    exec ./target/release/refurl-api
+                    exec ./target/debug/refurl-api
             }
             ;;
         java)

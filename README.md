@@ -53,7 +53,9 @@ needed:
 bash shared/scripts/conformance.sh all     # or: express go rust java
 ```
 
-See [tests/conformance](./tests/conformance/README.md).
+Each backend has a GitHub Actions workflow that runs its own checks and the
+contract, only when that backend, the contract, the schema or the suite
+changes. See [tests/conformance](./tests/conformance/README.md).
 
 ## Conventions
 

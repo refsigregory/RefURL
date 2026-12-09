@@ -6,6 +6,7 @@ the stack behind the port.
 
 - The contract: [`shared/contract/openapi.yaml`](../../shared/contract/openapi.yaml)
 - The runner: [`shared/scripts/conformance.sh`](../../shared/scripts/conformance.sh)
+- CI: one workflow per backend in [`.github/workflows`](../../.github/workflows)
 
 ## What it checks
 
@@ -56,9 +57,14 @@ REFURL_API_URL=http://localhost:8080/api npm test
 
 ## Adding a backend
 
-Add a `case` branch to `configure_stack` in `shared/scripts/conformance.sh`
-with its build and start commands, and add the stack to `ALL_STACKS`. It
-receives `PORT`, `API_PREFIX`, `JWT_SECRET` and the `DB_*` variables.
+1. Add a `case` branch to `configure_stack` in `shared/scripts/conformance.sh`
+   with its build and start commands, and add the stack to `ALL_STACKS`. It
+   receives `PORT`, `API_PREFIX`, `JWT_SECRET` and the `DB_*` variables.
+2. Copy `.github/workflows/go.yml`, then change the path filter, the toolchain
+   setup and the checks. A workflow only runs when its own paths change, so a
+   pull request that touches one backend does not build the others.
+
+Java has no workflow yet: it does not compile. Add one once it does.
 
 ## Changing the API
 

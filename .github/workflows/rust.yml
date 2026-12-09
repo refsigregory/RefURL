@@ -1,0 +1,82 @@
+name: Rust API
+
+# Runs only when this backend, the shared contract, the schema or the suite
+# changes. One job: the stack's own checks, then the shared API contract
+# (shared/contract/openapi.yaml) against the built backend and a real Postgres.
+
+on:
+  pull_request:
+    paths:
+      - apps/api/rust-axum-api/**
+      - shared/contract/**
+      - shared/scripts/conformance.sh
+      - tests/conformance/**
+      - database/**
+      - .github/workflows/rust.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/api/rust-axum-api/**
+      - shared/contract/**
+      - shared/scripts/conformance.sh
+      - tests/conformance/**
+      - database/**
+      - .github/workflows/rust.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            tests/conformance/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/api/rust-axum-api
+
+      - name: Checks
+        working-directory: apps/api/rust-axum-api
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked --all-features
+
+      - name: API contract
+        env:
+          DB_HOST: localhost
+          DB_PASSWORD: password
+        run: bash shared/scripts/conformance.sh rust
+
+      - name: Server log
+        if: failure()
+        run: tail -n 100 tests/conformance/logs/rust.log || true
