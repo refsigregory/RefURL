@@ -178,7 +178,7 @@ gunicorn.conf.py       # production server settings
 make test
 ```
 
- tests cover configuration, validation, hashing and tokens, and drive the
+87 tests cover configuration, validation, hashing and tokens, and drive the
 assembled application over an in-memory SQLite database: status codes, the
 envelope, ownership boundaries, the redirect's headers, CORS, the body cap and
 the rate limiter. The shared contract runs against Postgres from the
