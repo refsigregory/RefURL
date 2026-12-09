@@ -415,10 +415,13 @@
                 "{{shortCode}}"
               ]
             },
-            "description": "Counts a click and answers 302 with Location. Turn off 'Automatically follow redirects' in Postman settings to see the 302.",
+            "description": "Counts a click and answers 302 with Location. Redirects are not followed for this request, so the 302 shows.",
             "auth": {
               "type": "noauth"
             }
+          },
+          "protocolProfileBehavior": {
+            "followRedirects": false
           }
         }
       ]
