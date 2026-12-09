@@ -2,7 +2,7 @@
 
 RefURL's Java backend: Spring Boot 4 (Spring MVC on virtual threads), Spring
 Data JPA against the shared Postgres schema, Spring Security with stateless
-JWT bearer tokens, and bcrypt for passwords. It serves the API contract in
+JWT bearer tokens, and bcrypt for passwords (reading Argon2id too). It serves the API contract in
 [`shared/contract/openapi.yaml`](../../../shared/contract/openapi.yaml), so the
 React app works against it with no change beyond `VITE_API_URL`.
 
@@ -69,7 +69,8 @@ src/main/java/com/refurl/
 ├── RefUrlApplication.java
 ├── config/    # settings (AppProperties) and Spring Security
 ├── common/    # the shared envelopes and the global exception handler
-├── auth/      # register, login, JWT issuing and verification
+├── auth/      # register, login, JWT issuing and verification, password hashing
+├── ratelimit/ # per-IP token buckets
 ├── user/      # the users table
 ├── url/       # links: entity, repository, rules, service, controller
 └── health/    # /health and /health/detailed
@@ -86,9 +87,17 @@ src/main/java/com/refurl/
 - **Tokens.** HS256 with `sub`, `iss`, `iat`, `exp` and `jti`; signature,
   issuer and expiry are verified and unsigned tokens are rejected. A token
   that is sent but invalid answers `401` even on public routes.
-- **Passwords.** bcrypt, the same format the Go and Express backends use, so
-  an account works across them. An unknown email still runs a comparison
-  against a decoy hash, and both failures return one message.
+- **Passwords.** New passwords are stored as bcrypt, like the Go and Express
+  backends. Login also verifies the Argon2id hashes the Rust, .NET, Flask and
+  Laravel backends write (through Spring Security's `Argon2PasswordEncoder`),
+  so an account works on every backend. An unknown email still runs a
+  comparison against a decoy hash, and both failures return one message.
+- **Rate limiting.** A token bucket per client IP: `RATE_LIMIT_PER_MINUTE`
+  (default 120, bursts of `RATE_LIMIT_BURST`, default 20), and
+  `RATE_LIMIT_AUTH_PER_MINUTE` (default 10) on `/auth/*`. Over the budget the
+  API answers `429` with `Retry-After`. `RATE_LIMIT_ENABLED=false` turns it
+  off; `TRUST_PROXY=true` reads `X-Forwarded-For`, only behind a proxy that
+  overwrites it. The counters live in memory, per instance.
 - **Short codes.** Generated from `SecureRandom`; a requested code is checked
   and a taken one answers `409`. The unique index decides, so concurrent
   requests cannot share a code.

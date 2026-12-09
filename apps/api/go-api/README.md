@@ -58,6 +58,19 @@ cp .env.example .env
 make run
 ```
 
+## Security
+
+- **Rate limiting.** Each client IP gets a token bucket of
+  `RATE_LIMIT_PER_MINUTE` requests a minute (default 120, bursts of
+  `RATE_LIMIT_BURST`, default 20). `/auth/register` and `/auth/login` also get
+  `RATE_LIMIT_AUTH_PER_MINUTE` (default 10). Over the budget the API answers
+  `429` with `Retry-After`. Set `RATE_LIMIT_ENABLED=false` to turn it off, and
+  `TRUST_PROXY=true` only behind a proxy that overwrites `X-Forwarded-For`.
+  The counters live in memory, so each instance counts on its own.
+- **Passwords.** New passwords are stored as bcrypt. Login also verifies the
+  Argon2id hashes written by the Rust, .NET, Flask and Laravel backends, so a
+  user can sign in through any backend on a shared database.
+
 ## Development
 
 ### Available Commands

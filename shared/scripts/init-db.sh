@@ -145,7 +145,7 @@ atlas migrate apply \
     --dir "file://database/migrations" \
     --url "${DATABASE_URL}"
 
-echo "✅ Database initialized successfully!"
+echo "Database initialized."
 
 # Run seeds if they exist
 if [ -d "database/seeds/common" ] && [ "$(ls -A database/seeds/common/*.sql 2>/dev/null)" ]; then
@@ -178,7 +178,7 @@ if [ -d "database/seeds/common" ] && [ "$(ls -A database/seeds/common/*.sql 2>/d
             ;;
     esac
     
-    echo "✅ Seeds applied successfully!"
+    echo "Seeds applied."
 else
     echo "No seeds found in database/seeds/common/"
 fi

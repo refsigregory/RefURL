@@ -1,24 +1,18 @@
 import app from './app';
+import { env } from './config/env';
+import logger from './utils/logger';
 
-const PORT = process.env.PORT || 3000;
-
-const server = app.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-  console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`🔗 URL: http://localhost:${PORT}`);
+const server = app.listen(env.PORT, () => {
+  logger.info(`express-api listening on port ${env.PORT} (${env.NODE_ENV})`);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('SIGTERM received, shutting down gracefully');
+const shutdown = (signal: string) => {
+  logger.info(`${signal} received, shutting down`);
   server.close(() => {
-    console.log('Process terminated');
+    logger.info('server closed');
+    process.exit(0);
   });
-});
+};
 
-process.on('SIGINT', () => {
-  console.log('SIGINT received, shutting down gracefully');
-  server.close(() => {
-    console.log('Process terminated');
-  });
-});
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

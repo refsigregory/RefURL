@@ -1,0 +1,20 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - app
+        - bootstrap/app.php
+        - config
+        - database
+        - routes
+        - tests
+
+    ignoreErrors:
+        # bootstrap/app.php runs before the configuration is loaded, so the
+        # API prefix and the proxy setting can only come from the environment.
+        -
+            identifier: larastan.noEnvCallsOutsideOfConfig
+            path: bootstrap/app.php
+            count: 2

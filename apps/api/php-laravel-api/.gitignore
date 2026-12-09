@@ -1,0 +1,11 @@
+/vendor
+/.phpunit.cache
+.phpunit.result.cache
+/public/storage
+/storage/*.key
+.env
+.env.*
+*.log
+/.idea
+/.vscode
+/auth.json

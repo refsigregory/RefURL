@@ -36,6 +36,15 @@ type Config struct {
 	// CORS: comma-separated origins; empty allows any origin outside production.
 	AllowedOrigins []string
 
+	// Rate limiting, per client IP.
+	RateLimitEnabled       bool
+	RateLimitPerMinute     int
+	RateLimitBurst         int
+	RateLimitAuthPerMinute int
+	// TrustProxy reads the client IP from X-Forwarded-For. Only set it behind
+	// a proxy that overwrites that header.
+	TrustProxy bool
+
 	// Email
 	SMTPHost string
 	SMTPPort int
@@ -69,6 +78,12 @@ func LoadConfig() (*Config, error) {
 		JWTExpiresIn: getEnvAsDuration("JWT_EXPIRES_IN", 24*time.Hour),
 
 		AllowedOrigins: splitList(getEnv("CORS_ALLOWED_ORIGINS", "")),
+
+		RateLimitEnabled:       getEnvAsBool("RATE_LIMIT_ENABLED", true),
+		RateLimitPerMinute:     getEnvAsInt("RATE_LIMIT_PER_MINUTE", 120),
+		RateLimitBurst:         getEnvAsInt("RATE_LIMIT_BURST", 20),
+		RateLimitAuthPerMinute: getEnvAsInt("RATE_LIMIT_AUTH_PER_MINUTE", 10),
+		TrustProxy:             getEnvAsBool("TRUST_PROXY", false),
 
 		// Email
 		SMTPHost: getEnv("SMTP_HOST", ""),
@@ -121,6 +136,15 @@ func getEnvAsInt(key string, defaultValue int) int {
 	if value, exists := os.LookupEnv(key); exists {
 		if intValue, err := strconv.Atoi(value); err == nil {
 			return intValue
+		}
+	}
+	return defaultValue
+}
+
+func getEnvAsBool(key string, defaultValue bool) bool {
+	if value, exists := os.LookupEnv(key); exists {
+		if boolValue, err := strconv.ParseBool(value); err == nil {
+			return boolValue
 		}
 	}
 	return defaultValue

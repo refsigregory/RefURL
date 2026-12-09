@@ -39,6 +39,7 @@ public record ErrorResponse(boolean success, String message, Detail error) {
             case CONFLICT -> "conflict";
             case CONTENT_TOO_LARGE -> "payload_too_large";
             case UNSUPPORTED_MEDIA_TYPE -> "unsupported_media_type";
+            case TOO_MANY_REQUESTS -> "too_many_requests";
             case SERVICE_UNAVAILABLE -> "service_unavailable";
             default -> "internal_error";
         };

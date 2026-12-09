@@ -13,6 +13,17 @@ import (
 type Config struct {
 	APIPrefix      string
 	AllowedOrigins []string
+	RateLimit      RateLimitConfig
+}
+
+// RateLimitConfig sets the per-client request budgets. Auth routes get their
+// own, tighter budget on top of the general one, to slow password guessing.
+type RateLimitConfig struct {
+	Enabled       bool
+	PerMinute     int
+	Burst         int
+	AuthPerMinute int
+	TrustProxy    bool
 }
 
 // New builds the HTTP handler, middleware included.
@@ -36,8 +47,14 @@ func New(
 	// Public.
 	apiRouter.HandleFunc("/health", healthHandler.GetStatus).Methods(http.MethodGet)
 	apiRouter.HandleFunc("/health/detailed", healthHandler.GetDetailedStatus).Methods(http.MethodGet)
-	apiRouter.HandleFunc("/auth/register", authHandler.Register).Methods(http.MethodPost)
-	apiRouter.HandleFunc("/auth/login", authHandler.Login).Methods(http.MethodPost)
+	authLimit := func(h http.Handler) http.Handler { return h }
+	if cfg.RateLimit.Enabled {
+		authLimiter := middleware.NewRateLimiter(
+			cfg.RateLimit.AuthPerMinute, cfg.RateLimit.AuthPerMinute, cfg.RateLimit.TrustProxy)
+		authLimit = authLimiter.Middleware
+	}
+	apiRouter.Handle("/auth/register", authLimit(http.HandlerFunc(authHandler.Register))).Methods(http.MethodPost)
+	apiRouter.Handle("/auth/login", authLimit(http.HandlerFunc(authHandler.Login))).Methods(http.MethodPost)
 	apiRouter.HandleFunc("/urls/go/{shortCode}", urlHandler.RedirectToOriginal).Methods(http.MethodGet)
 	apiRouter.Handle("/urls/shorten",
 		middleware.OptionalAuth(tokens)(http.HandlerFunc(urlHandler.ShortenURL)),
@@ -54,6 +71,11 @@ func New(
 	// Outermost first: every response, including a 404 or a recovered panic,
 	// is logged and carries the security headers.
 	var handler http.Handler = r
+	if cfg.RateLimit.Enabled {
+		limiter := middleware.NewRateLimiter(
+			cfg.RateLimit.PerMinute, cfg.RateLimit.Burst, cfg.RateLimit.TrustProxy)
+		handler = limiter.Middleware(handler)
+	}
 	handler = middleware.Recover(handler)
 	handler = middleware.CORS(cfg.AllowedOrigins)(handler)
 	handler = middleware.SecurityHeaders(handler)

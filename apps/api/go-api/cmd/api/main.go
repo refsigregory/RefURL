@@ -41,7 +41,17 @@ func run(config *configs.Config) error {
 	urlService := services.NewURLService(db.GetDB())
 
 	handler := router.New(
-		router.Config{APIPrefix: config.APIPrefix, AllowedOrigins: config.AllowedOrigins},
+		router.Config{
+			APIPrefix:      config.APIPrefix,
+			AllowedOrigins: config.AllowedOrigins,
+			RateLimit: router.RateLimitConfig{
+				Enabled:       config.RateLimitEnabled,
+				PerMinute:     config.RateLimitPerMinute,
+				Burst:         config.RateLimitBurst,
+				AuthPerMinute: config.RateLimitAuthPerMinute,
+				TrustProxy:    config.TrustProxy,
+			},
+		},
 		handlers.NewHealthHandler(healthService),
 		handlers.NewAuthHandler(authService),
 		handlers.NewURLHandler(urlService),

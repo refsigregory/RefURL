@@ -2,12 +2,12 @@ import { AuthService } from '../../services/auth.service';
 import User from '../../models/user.model';
 import { UniqueConstraintError } from 'sequelize';
 import { ConflictError, UnauthorizedError } from '../../types/errors';
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '../../utils/password';
 import jwt from 'jsonwebtoken';
 
 // Mock dependencies
 jest.mock('../../models/user.model');
-jest.mock('bcryptjs');
+jest.mock('../../utils/password');
 jest.mock('jsonwebtoken');
 jest.mock('../../utils/logger', () => ({
   info: jest.fn(),
@@ -35,7 +35,7 @@ describe('AuthService', () => {
     it('returns user and token on successful login', async () => {
       // Arrange
       (User.findOne as jest.Mock).mockResolvedValue(mockUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (verifyPassword as jest.Mock).mockResolvedValue(true);
 
       // Act
       const result = await authService.login({
@@ -70,7 +70,7 @@ describe('AuthService', () => {
     it('throws UnauthorizedError when password is incorrect', async () => {
       // Arrange
       (User.findOne as jest.Mock).mockResolvedValue(mockUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      (verifyPassword as jest.Mock).mockResolvedValue(false);
 
       // Act & Assert
       await expect(
@@ -96,7 +96,7 @@ describe('AuthService', () => {
         id: 2,
         password: 'hashedPassword',
       });
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashedPassword');
+      (hashPassword as jest.Mock).mockResolvedValue('hashedPassword');
 
       // Act
       const result = await authService.register(userData);
@@ -110,7 +110,7 @@ describe('AuthService', () => {
         },
         token: 'mock-token',
       });
-      expect(bcrypt.hash).toHaveBeenCalledWith(userData.password, 12);
+      expect(hashPassword).toHaveBeenCalledWith(userData.password);
     });
 
     it('throws ConflictError when the email is already registered', async () => {
@@ -120,7 +120,7 @@ describe('AuthService', () => {
         password: 'password123',
         name: 'Existing User',
       };
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashedPassword');
+      (hashPassword as jest.Mock).mockResolvedValue('hashedPassword');
       (User.create as jest.Mock).mockRejectedValue(
         new UniqueConstraintError({})
       );

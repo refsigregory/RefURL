@@ -1,10 +1,10 @@
-import bcrypt from 'bcryptjs';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { UniqueConstraintError } from 'sequelize';
 import { ConflictError, UnauthorizedError } from '../types/errors';
 import { env } from '../config/env';
 import logger from '../utils/logger';
 import User, { UserAttributes } from '../models/user.model';
+import { hashPassword, hashPasswordSync, verifyPassword } from '../utils/password';
 
 export interface RegisterData {
   email: string;
@@ -18,13 +18,13 @@ export interface LoginData {
 }
 
 /** Compared against when the email is unknown, so both failures take as long. */
-const DECOY_HASH = bcrypt.hashSync('decoy-password-for-timing', 12);
+const DECOY_HASH = hashPasswordSync('decoy-password-for-timing');
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
 
 export class AuthService {
   async register(data: RegisterData) {
-    const hashedPassword = await bcrypt.hash(data.password, 12);
+    const hashedPassword = await hashPassword(data.password);
 
     let user: User;
     try {
@@ -49,11 +49,11 @@ export class AuthService {
   async login(data: LoginData) {
     const user = await User.findOne({ where: { email: data.email } });
     if (!user) {
-      await bcrypt.compare(data.password, DECOY_HASH);
+      await verifyPassword(data.password, DECOY_HASH);
       throw new UnauthorizedError(INVALID_CREDENTIALS);
     }
 
-    const isValidPassword = await bcrypt.compare(data.password, user.password);
+    const isValidPassword = await verifyPassword(data.password, user.password);
     if (!isValidPassword) {
       throw new UnauthorizedError(INVALID_CREDENTIALS);
     }

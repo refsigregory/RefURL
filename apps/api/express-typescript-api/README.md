@@ -91,6 +91,31 @@ express-typescript-api/
 - `GET /api/urls/go/:shortCode` - Redirect to original URL
 - `DELETE /api/urls/:id` - Delete URL
 
+### Configuration
+
+- `JWT_SECRET` is required in production and must be at least 32 bytes
+  (`openssl rand -base64 48`). The development fallback is refused there.
+- `CORS_ALLOWED_ORIGINS` is a comma-separated list (default: the local dev
+  origins). A wildcard is refused in production.
+- `MAX_BODY_BYTES` caps a JSON body (default 64 KiB); a larger one answers
+  `413`.
+
+### Rate limiting
+
+Each client IP gets `RATE_LIMIT_PER_MINUTE` requests a minute (default 120),
+and `/auth/*` also gets `RATE_LIMIT_AUTH_PER_MINUTE` (default 10). Over the
+budget the API answers `429` with `RateLimit` and `Retry-After` headers.
+`RATE_LIMIT_ENABLED=false` turns it off. `TRUST_PROXY=true` reads the client
+IP from `X-Forwarded-For`; set it only behind a proxy that overwrites that
+header. The counters live in memory, per process.
+
+### Passwords
+
+New passwords are stored as bcrypt, like the Go and Java backends. Login
+also verifies the Argon2id hashes the Rust, .NET, Flask and Laravel backends
+write (with `@node-rs/argon2`; bcrypt is `@node-rs/bcrypt`, native and off the event loop), so an account works on every backend sharing
+the database. The cost read from a stored Argon2id hash is bounded.
+
 ### Database
 
 This backend uses Sequelize with PostgreSQL by default. For complete database setup and management instructions, see the [Database Guide](../../../docs/database.md).
