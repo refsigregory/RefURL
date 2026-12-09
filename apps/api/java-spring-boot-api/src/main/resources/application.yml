@@ -44,6 +44,12 @@ app:
     secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
     expires-in: ${JWT_EXPIRES_IN:24h}
     issuer: refurl
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    per-minute: ${RATE_LIMIT_PER_MINUTE:120}
+    burst: ${RATE_LIMIT_BURST:20}
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:10}
+    trust-proxy: ${TRUST_PROXY:false}
 
 logging:
   level:

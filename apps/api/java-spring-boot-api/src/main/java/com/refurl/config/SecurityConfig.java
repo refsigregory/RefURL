@@ -1,11 +1,15 @@
 package com.refurl.config;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
 
 import com.refurl.auth.JwtAuthenticationFilter;
 import com.refurl.auth.JwtService;
+import com.refurl.auth.SharedPasswordEncoder;
 import com.refurl.common.ErrorResponse;
+import com.refurl.ratelimit.RateLimitFilter;
+import com.refurl.ratelimit.RateLimitSettings;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -19,7 +23,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
@@ -29,6 +32,7 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,7 +46,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, JsonMapper json,
-            AppProperties properties) throws Exception {
+            AppProperties properties, RateLimitSettings rateLimit) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, e) ->
                 writeError(response, json, HttpStatus.UNAUTHORIZED,
                         request.getHeader("Authorization") == null ? "Authentication required" : "Invalid or expired token");
@@ -71,13 +75,20 @@ public class SecurityConfig {
                 .addFilterBefore(new JwtAuthenticationFilter(jwt, unauthorized),
                         UsernamePasswordAuthenticationFilter.class);
 
+        // After the header and CORS filters, so a 429 still carries the
+        // security and CORS headers; before authentication, so a flood of bad
+        // tokens is limited too.
+        if (rateLimit.enabled()) {
+            http.addFilterAfter(new RateLimitFilter(rateLimit, json, Clock.systemUTC()), CorsFilter.class);
+        }
+
         return http.build();
     }
 
-    /** bcrypt, the format the Go and Express backends also read and write. */
+    /** Writes bcrypt and also reads the Argon2id hashes other backends write. */
     @Bean
     PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
+        return new SharedPasswordEncoder(12);
     }
 
     /**
