@@ -79,7 +79,10 @@ configure_stack() {
         go)
             STACK_DIR="${ROOT}/apps/api/go-api"
             build_stack() { go build -o bin/api ./cmd/api; }
-            start_stack() { NODE_ENV=test exec ./bin/api; }
+            start_stack() {
+                NODE_ENV=test RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_BURST=1000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
+                    exec ./bin/api
+            }
             ;;
         rust)
             STACK_DIR="${ROOT}/apps/api/rust-axum-api"
@@ -96,7 +99,8 @@ configure_stack() {
             STACK_DIR="${ROOT}/apps/api/java-spring-boot-api"
             build_stack() { mvn -B -q -DskipTests package; }
             start_stack() {
-                APP_ENV=test exec java -jar "target/java-spring-boot-api-1.0.0.jar"
+                APP_ENV=test RATE_LIMIT_PER_MINUTE=6000 RATE_LIMIT_BURST=1000 RATE_LIMIT_AUTH_PER_MINUTE=600 \
+                    exec java -jar "target/java-spring-boot-api-1.0.0.jar"
             }
             ;;
         flask)
