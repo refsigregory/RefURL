@@ -154,7 +154,9 @@ gunicorn.conf.py       # production server settings
   id to the view as an argument, and every owner-scoped query takes it, so a
   link belonging to someone else answers `404`, never `403`.
 - **Passwords.** Argon2id at the OWASP baseline (19 MiB, two passes), with
-  rehash on sign-in when the parameters change. An unknown email is verified
+  rehash on sign-in when the parameters change. bcrypt hashes written by the
+  Go, Express and Java backends are verified and kept as they are, so an
+  account made there signs in here too. An unknown email is verified
   against a decoy hash, so timing does not reveal who is registered, and both
   failures return one message.
 - **Tokens.** HS256 with `sub`, `iss`, `aud`, `iat`, `exp` and `jti`, all
@@ -176,7 +178,7 @@ gunicorn.conf.py       # production server settings
 make test
 ```
 
-86 tests cover configuration, validation, hashing and tokens, and drive the
+87 tests cover configuration, validation, hashing and tokens, and drive the
 assembled application over an in-memory SQLite database: status codes, the
 envelope, ownership boundaries, the redirect's headers, CORS, the body cap and
 the rate limiter. The shared contract runs against Postgres from the

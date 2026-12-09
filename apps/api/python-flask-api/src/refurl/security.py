@@ -1,4 +1,10 @@
-"""Password hashing, bearer tokens and short-code generation."""
+"""Password hashing, bearer tokens and short-code generation.
+
+New passwords are hashed with Argon2id, as the Rust backend does. Hashes
+written by the Go, Express and Java backends are bcrypt; those are verified
+too and left as they are, so an account keeps working on every backend that
+shares the database.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +15,7 @@ import uuid
 from dataclasses import dataclass
 from functools import cached_property
 
+import bcrypt
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -38,9 +45,19 @@ class _Decoy:
 _decoy = _Decoy()
 
 
+def _is_bcrypt(stored_hash: str) -> bool:
+    return stored_hash.startswith(("$2a$", "$2b$", "$2y$"))
+
+
 def verify_password(stored_hash: str | None, password: str) -> bool:
     """True when ``password`` matches. Malformed stored values, such as the
     seed's placeholder, never match and never raise."""
+    if stored_hash is not None and _is_bcrypt(stored_hash):
+        try:
+            return bcrypt.checkpw(password.encode(), stored_hash.encode())
+        except ValueError:
+            # bcrypt reads at most 72 bytes and refuses longer input.
+            return False
     try:
         return _hasher.verify(stored_hash or _decoy.value, password) and stored_hash is not None
     except (VerifyMismatchError, VerificationError, InvalidHashError):
@@ -48,6 +65,10 @@ def verify_password(stored_hash: str | None, password: str) -> bool:
 
 
 def needs_rehash(stored_hash: str) -> bool:
+    """True for an Argon2 hash made with older parameters. A bcrypt hash is
+    kept, because the other backends can only read bcrypt."""
+    if _is_bcrypt(stored_hash):
+        return False
     try:
         return _hasher.check_needs_rehash(stored_hash)
     except InvalidHashError:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 
+import bcrypt
 import jwt
 import pytest
 
@@ -78,3 +79,13 @@ def test_generated_codes_are_valid_and_distinct() -> None:
         assert len(code) == 6
         assert code.isascii()
         assert code.isalnum()
+
+
+def test_reads_bcrypt_hashes_written_by_the_other_backends() -> None:
+    hashed = bcrypt.hashpw(b"Corr3ct-Horse-Battery!", bcrypt.gensalt(rounds=4)).decode()
+    go_style = "$2a$" + hashed[4:]
+    for stored in (hashed, go_style):
+        assert verify_password(stored, "Corr3ct-Horse-Battery!")
+        assert not verify_password(stored, "wrong-password-123")
+        assert not needs_rehash(stored)
+    assert not verify_password(hashed, "x" * 100)
