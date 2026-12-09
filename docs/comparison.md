@@ -10,16 +10,17 @@ reaches that result.
 
 | | Express | Go | Java | Rust | .NET | Flask | Laravel |
 |---|---|---|---|---|---|---|---|
-| Language | TypeScript (Node.js) | Go 1.23 | Java 17 | Rust 1.82 (2021 edition) | C# (.NET 10) | Python 3.13 | PHP 8.3 |
+| Language | TypeScript (Node.js) | Go 1.23 | Java 17 | Rust 1.85 (2021 edition) | C# (.NET 10) | Python 3.13 | PHP 8.3 |
 | Framework | Express | net/http + gorilla/mux | Spring Boot 4.2 (Web MVC) | Axum 0.8 + Tower | ASP.NET Core Minimal API | Flask 3.1 | Laravel 13 |
 | Data access | Sequelize | GORM | Spring Data JPA | SQLx (plain SQL) | EF Core | SQLAlchemy 2 | Eloquent |
 | Request validation | express-validator, zod | Hand-written validator package | Bean Validation | Hand-written, typed | Hand-written, typed | Pydantic | Form requests |
-| Password hashing | bcrypt | bcrypt | bcrypt | Argon2id | Argon2id (verifies bcrypt) | Argon2id (verifies bcrypt) | Argon2id (verifies bcrypt) |
+| Password hashing (writes) | bcrypt | bcrypt | bcrypt | Argon2id | Argon2id | Argon2id | Argon2id |
+| Password hashing (also reads) | Argon2id | Argon2id | Argon2id | bcrypt | bcrypt | bcrypt | bcrypt |
 | JWT library | jsonwebtoken | golang-jwt v5 | jjwt | jsonwebtoken | ASP.NET Core JwtBearer | PyJWT | firebase/php-jwt |
-| Rate limiting | express-rate-limit | None | None | governor | Built-in rate limiter | Flask-Limiter | Built-in RateLimiter |
+| Rate limiting | express-rate-limit (one-minute window) | Token bucket middleware (stdlib) | Token bucket filter in the Spring Security chain | governor | Built-in rate limiter | Flask-Limiter | Built-in RateLimiter |
 | Production server | Node.js | Built-in | Embedded Tomcat | Tokio (built-in) | Kestrel | Gunicorn | Any PHP-FPM server |
 | Unit tests | Jest | `go test` + testify | JUnit (Spring Boot Test) | `cargo test` | xUnit v3 | pytest | PHPUnit |
-| CI checks | `tsc`, Jest | gofmt, `go vet`, `go test -race` | `mvn verify` | rustfmt, Clippy (`-D warnings`), `cargo test` | `dotnet format`, build with warnings as errors, xUnit | ruff, mypy (strict), pytest | Pint, PHPUnit |
+| CI checks | `tsc`, Jest | gofmt, `go vet`, `go test -race` | `mvn verify` | rustfmt, Clippy (`-D warnings`), `cargo test` | `dotnet format`, build with warnings as errors, xUnit | ruff, mypy (strict), pytest | Pint, PHPStan with Larastan (level 8), PHPUnit |
 
 ## Size
 
@@ -28,10 +29,10 @@ included unless the language keeps them in the same file.
 
 | Backend | Source lines | Unit tests |
 |---|---:|---:|
-| Express | ~1,630 | 22 |
-| Go | ~1,480 | 18 test functions |
-| Java | ~1,160 | 23 |
-| Rust | ~4,040 (includes inline `#[cfg(test)]` modules) | 98 |
+| Express | ~1,710 | 39 |
+| Go | ~1,720 | 25 test functions (40 with subtests) |
+| Java | ~1,370 | 52 |
+| Rust | ~4,110 (includes inline `#[cfg(test)]` modules) | 100 |
 | .NET | ~1,400 | 87 |
 | Flask | ~1,170 | 87 |
 | Laravel | ~1,160 (`app/`) plus routes and config | 66 |
@@ -42,29 +43,32 @@ shared measure: every backend passes the same 42 cases.
 
 ## Sharing one database
 
-Every backend can run against the same PostgreSQL database. Passwords are the
-one place where they differ:
+Every backend can run against the same PostgreSQL database, and an account
+works on all of them:
 
-- **Express, Go and Java** write and read bcrypt hashes.
-- **.NET, Flask and Laravel** write Argon2id hashes (19 MiB, two passes, one
-  lane, the OWASP baseline). They also accept bcrypt hashes, so a user
-  registered through Express, Go or Java can still log in.
-- **Rust** writes and reads only Argon2id. A user registered through Express,
-  Go or Java cannot log in through the Rust backend.
-- No bcrypt backend can read an Argon2id hash. A user registered through Rust,
-  .NET, Flask or Laravel cannot log in through Express, Go or Java.
+- **Express, Go and Java** store new passwords as bcrypt.
+- **Rust, .NET, Flask and Laravel** store new passwords as Argon2id (19 MiB,
+  two passes, one lane, the OWASP baseline).
+- **Every backend verifies both formats.** A user registered through any
+  backend can log in through any other. Each backend bounds the Argon2id cost
+  it reads from a stored hash, so a tampered row cannot make one login use
+  gigabytes of memory.
 
-If you switch between backends on one database, pick backends from the same
-group, or register users again.
+## Rate limiting
 
-## Known gaps
+All seven backends limit requests per client IP, with the same settings:
 
-- **Go and Java have no rate limiting.** The other five limit requests per
-  client IP and give `/auth/*` a tighter budget. Put a limiter in front of these
-  two (a reverse proxy or API gateway) before you expose them.
-- **Rust cannot verify bcrypt hashes**, as described above.
-- **Laravel has no static analysis** beyond Pint formatting. Larastan
-  (PHPStan) would be the next addition.
+| Variable | Default | Meaning |
+|---|---|---|
+| `RATE_LIMIT_ENABLED` | `true` | Turn the limiter off, for example behind a gateway that limits already |
+| `RATE_LIMIT_PER_MINUTE` | `120` | Requests a minute per client IP |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | `10` | Requests a minute per client IP to `/auth/*` |
+| `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`; only behind a proxy that overwrites it |
+
+Over the budget a backend answers `429` with `Retry-After`, in the shared error
+envelope. The counters live in memory (Flask can use Redis through
+`RATE_LIMIT_STORAGE_URI`), so each instance counts on its own. Run a shared
+limiter in front when you scale out.
 
 ## Choosing a starter
 
@@ -75,10 +79,8 @@ group, or register users again.
   code.
 - **Enterprise teams already on the platform:** Java (Spring) or .NET. Both
   bring dependency injection, configuration and security from the framework.
-  The .NET backend is the more complete of the two, with Argon2id and rate
-  limiting.
 - **Small, single-binary services:** Go. It has few dependencies and is quick
-  to build, but add rate limiting first.
+  to build.
 - **Teams that share code with the React frontend:** Express (TypeScript).
 
 ## How each one is checked
