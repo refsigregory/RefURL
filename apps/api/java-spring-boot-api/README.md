@@ -1,82 +1,99 @@
-# RefURL Spring Boot API
+# Spring Boot Backend
 
-This is the Spring Boot implementation of the RefURL API, designed to be compatible with the existing Go and Express.js implementations.
+RefURL's Java backend: Spring Boot 4 (Spring MVC on virtual threads), Spring
+Data JPA against the shared Postgres schema, Spring Security with stateless
+JWT bearer tokens, and bcrypt for passwords. It serves the API contract in
+[`shared/contract/openapi.yaml`](../../../shared/contract/openapi.yaml), so the
+React app works against it with no change beyond `VITE_API_URL`.
 
 ## Prerequisites
 
-- Java 17 or higher
-- Maven 3.6 or higher
-- PostgreSQL 12 or higher
+- Java 17 or later
+- Maven 3.9 or later
+- PostgreSQL, with the shared migrations applied
 
-## Environment Variables
+## Setup
 
-The following environment variables can be configured:
+1. Configure environment variables. The repository's root `.env` works as is:
 
-- `DATABASE_URL`: PostgreSQL connection URL (default: jdbc:postgresql://localhost:5432/refurl)
-- `DATABASE_USERNAME`: Database username (default: postgres)
-- `DATABASE_PASSWORD`: Database password (default: postgres)
-- `PORT`: Server port (default: 8080)
+   ```bash
+   cp ../../../env.example ../../../.env
+   ```
 
-## Building the Project
+2. Create the database and apply the shared migrations and seeds, from the
+   repository root:
 
-```bash
-mvn clean install
-```
+   ```bash
+   bash shared/scripts/init-db.sh
+   ```
 
-## Running the Application
+3. Run it:
 
-```bash
-mvn spring-boot:run
-```
+   ```bash
+   mvn spring-boot:run
+   # or
+   mvn -DskipTests package && java -jar target/java-spring-boot-api-1.0.0.jar
+   ```
 
-Or using the jar file:
+   The server listens on `PORT` (8080 by default) and mounts the API under
+   `API_PREFIX` (`/api`).
 
-```bash
-java -jar target/java-spring-boot-api-0.0.1-SNAPSHOT.jar
-```
+## Commands
 
-## API Documentation
+| Command | What it does |
+| --- | --- |
+| `mvn verify` | Compile and run the unit tests |
+| `mvn spring-boot:run` | Run the server |
+| `bash shared/scripts/conformance.sh java` | Run the shared API contract against it (from the repository root) |
 
-Once the application is running, you can access:
-- Swagger UI: http://localhost:8080/api/swagger-ui.html
-- OpenAPI Documentation: http://localhost:8080/api/api-docs
+## Configuration
 
-## Project Structure
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `APP_ENV` / `NODE_ENV` | `development` | `production` refuses the development JWT secret and a `*` CORS origin |
+| `PORT` / `APP_PORT` | `8080` | |
+| `API_PREFIX` | `/api` | |
+| `DATABASE_URL` | built from `DB_*` | A JDBC URL |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL_MODE` | `localhost`, `5432`, `refurl`, `postgres`, `password`, `disable` | |
+| `DB_MAX_CONNECTIONS` | `10` | |
+| `JWT_SECRET` | dev-only fallback | **Required** in production, 32 bytes or more |
+| `JWT_EXPIRES_IN` | `24h` | A duration such as `30m`, `24h`, `7d` |
+| `CORS_ALLOWED_ORIGINS` | the local dev origins | Comma-separated |
+
+## Layout
+
+Packaged by feature:
 
 ```
 src/main/java/com/refurl/
-├── config/         # Configuration classes
-├── controller/     # REST controllers
-├── model/         # Entity classes
-├── repository/    # Data access layer
-├── service/       # Business logic
-├── exception/     # Custom exceptions
-├── security/      # Security configuration
-└── dto/           # Data Transfer Objects
+├── RefUrlApplication.java
+├── config/    # settings (AppProperties) and Spring Security
+├── common/    # the shared envelopes and the global exception handler
+├── auth/      # register, login, JWT issuing and verification
+├── user/      # the users table
+├── url/       # links: entity, repository, rules, service, controller
+└── health/    # /health and /health/detailed
 ```
 
-## Development
+## Design notes
 
-### Adding New Dependencies
-
-Add new dependencies to `pom.xml` and run:
-
-```bash
-mvn clean install
-```
-
-### Running Tests
-
-```bash
-mvn test
-```
-
-## Contributing
-
-1. Create a new branch for your feature
-2. Make your changes
-3. Submit a pull request
-
-## License
-
-This project is licensed under the MIT License. 
+- **Schema.** The Atlas migrations own the schema. Hibernate runs with
+  `ddl-auto: validate`, so the app refuses to start if an entity drifts from
+  the tables, and never changes them.
+- **Authorisation.** Owner-scoped repository methods take the owner id
+  (`findByIdAndOwnerId`, `deleteByIdAndOwnerId`). A link that belongs to
+  someone else answers `404`, never `403`, so ids cannot be probed.
+- **Tokens.** HS256 with `sub`, `iss`, `iat`, `exp` and `jti`; signature,
+  issuer and expiry are verified and unsigned tokens are rejected. A token
+  that is sent but invalid answers `401` even on public routes.
+- **Passwords.** bcrypt, the same format the Go and Express backends use, so
+  an account works across them. An unknown email still runs a comparison
+  against a decoy hash, and both failures return one message.
+- **Short codes.** Generated from `SecureRandom`; a requested code is checked
+  and a taken one answers `409`. The unique index decides, so concurrent
+  requests cannot share a code.
+- **Redirects.** Only `http` and `https` targets without credentials are
+  stored, and a stored target is checked again before redirecting. Redirects
+  are `302` with `no-store`, and clicks are counted in one `UPDATE`.
+- **Errors.** One `@RestControllerAdvice` writes every error in the shared
+  envelope; unexpected exceptions are logged and answered with a generic 500.

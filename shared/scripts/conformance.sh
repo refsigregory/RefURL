@@ -96,9 +96,7 @@ configure_stack() {
             STACK_DIR="${ROOT}/apps/api/java-spring-boot-api"
             build_stack() { mvn -B -q -DskipTests package; }
             start_stack() {
-                DATABASE_URL="jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}" \
-                    DATABASE_USERNAME="${DB_USER}" DATABASE_PASSWORD="${DB_PASSWORD}" \
-                    exec java -jar "$(ls target/*.jar | grep -v original | head -n 1)"
+                APP_ENV=test exec java -jar "target/java-spring-boot-api-1.0.0.jar"
             }
             ;;
         *)

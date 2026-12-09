@@ -64,8 +64,6 @@ REFURL_API_URL=http://localhost:8080/api npm test
    setup and the checks. A workflow only runs when its own paths change, so a
    pull request that touches one backend does not build the others.
 
-Java has no workflow yet: it does not compile. Add one once it does.
-
 ## Changing the API
 
 Change `shared/contract/openapi.yaml` first, then the tests here, then every
